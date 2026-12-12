@@ -16,7 +16,7 @@ seoul-transit의 "출퇴근 판 + 대안"([seoul-transit decisions/0002](https:/
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 준비 | GitHub 저장소 만들고 문서 세트 첫 커밋(`8110c4d`) *(계획에 없던 작업)* | ✅ 2026-12-12 |
-| M0 | 툴체인 설치 · brick이 Windows Terminal에서 도는지 | 🔄 |
+| M0 | 툴체인 설치 · brick이 Windows Terminal에서 도는지 | ✅ 2026-12-12 |
 | M1 | 화면 방향 · 목업 *(제안)* | ⬜ |
 | M2 | 최소 판 — 역 하나의 실시간 도착 *(제안)* | ⬜ |
 

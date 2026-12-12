@@ -5,7 +5,7 @@
 
 [seoul-transit](https://github.com/sagming40/seoul-transit)에서 정리한 서울 교통 데이터와 서울 열린데이터 광장 · 공공데이터포털 실시간 API를 쓴다. 현재는 개인적으로 사용하기 위해 만드는 개인 프로젝트다.
 
-> 아직 만드는 중이다. 지금은 툴체인을 깔고 brick이 Windows Terminal에서 도는지 확인하는 단계(M0)다.
+> 아직 만드는 중이다. brick이 Windows Terminal에서 도는 것은 확인했고(M0), 지금은 화면 방향을 정하는 단계(M1)다.
 
 ## 스택
 
