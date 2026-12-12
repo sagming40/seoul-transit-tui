@@ -65,3 +65,7 @@ h1 { font-size: 15px; font-weight: normal; color: #ddd; margin: 4px 0 8px; }
 #cmp p { font: 12px/1.4 'D2Coding', monospace; color: #888; margin: 0 0 4px; }
 #cmp .lab { font: 11px/1.6 'D2Coding', monospace; color: #666; }
 #cmp .term { display: block; }
+
+/* ---------- 비교 보드 · 2차(set=2 · all): 넓은 화면 한 줄에 셋, 좁은 화면 한 줄에 여섯, 세로로 내려 본다 ---------- */
+#cmp.rows { flex-direction: column; gap: 1.2em; }
+#cmp.rows .line { display: flex; gap: 1em; align-items: flex-start; }

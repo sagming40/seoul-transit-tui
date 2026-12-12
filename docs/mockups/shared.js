@@ -1350,23 +1350,1149 @@ const HELP_C = {
 };
 
 /* ================================================================== *
+ * 2차 공용 도우미 (2026-12-12 BRIEF2) — 1차 A · B · C 코드는 건드리지 않고 여기서부터 더한다.
+ * ================================================================== */
+/* 머리 줄에 쓸 시각 · 호출 수 — 상태마다 같은 규칙(1차 B와 같다) */
+function hdr(v) {
+  const st = v.state, D = v.D1;
+  let clock = D.clock, calls = D.calls + '/1000';
+  if (st === 'loading' || st === 'empty') { clock = '--:--'; calls = st === 'empty' ? '0/1000' : '213/1000'; }
+  if (st === 'error') { clock = v.err === 'net' ? '08:12:30' : '--:--'; calls = v.err === 'quota' ? '1000/1000' : '214/1000'; }
+  return { clock, calls, busy: v.rf < 8 };
+}
+function flags(v) {
+  const e = v.state === 'error';
+  return { late: v.state === 'late', errKey: e && v.err === 'key', errQ: e && v.err === 'quota', errNet: e && v.err === 'net',
+    stale: e && (v.err === 'quota' || v.err === 'net'), loading: v.state === 'loading', empty: v.state === 'empty' };
+}
+/* 큰 숫자: 3 × 5 점 글꼴, 점 하나 = '██'(2칸 × 1줄 ≈ 정사각형). 꺼진 점은 아예 그리지 않는다(바탕 그대로).
+ * 획이 칸 하나 굵기라 120 × 36을 절반으로 줄여도 숫자로 읽힌다. 글자 하나 = 6칸 + 사이 2칸 */
+const BIG = {
+  '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'],
+  '3': ['111', '001', '111', '001', '111'], '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'],
+  '6': ['111', '100', '111', '101', '111'], '7': ['111', '001', '001', '001', '001'], '8': ['111', '101', '111', '101', '111'],
+  '9': ['111', '101', '111', '001', '111'], '-': ['000', '000', '111', '000', '000'], ':': ['0', '1', '0', '1', '0'],
+};
+function bigW(s) { let w = 0; for (const ch of s) w += (BIG[ch] ? BIG[ch][0].length * 2 : 4) + 2; return Math.max(0, w - 2); }
+/* rows = 이 줄들만 그린다(넘김 효과에 씀) */
+function bigNum(g, x, y, s, st, rows) {
+  for (const ch of s) {
+    const B = BIG[ch];
+    if (!B) { x += 6; continue; }
+    for (let r = 0; r < 5; r++) {
+      if (rows && !rows.includes(r)) continue;
+      for (let c = 0; c < B[r].length; c++) if (B[r][c] === '1') g.text(x + c * 2, y + r, '██', st);
+    }
+    x += B[0].length * 2 + 2;
+  }
+  return x - 2;
+}
+/* 새 숫자가 위에서부터 한 줄씩 덮는다. k = 0 … 5 */
+function bigRoll(g, x, y, oldS, newS, k, st) {
+  if (k >= 5 || oldS === newS) return bigNum(g, x, y, newS, st);
+  const top = [0, 1, 2, 3, 4].filter(r => r < k), bot = [0, 1, 2, 3, 4].filter(r => r > k);
+  bigNum(g, x, y, newS, st, top);
+  bigNum(g, x, y, oldS, st, bot);
+  g.text(x, y + k, '▔'.repeat(Math.max(bigW(newS), bigW(oldS))), { fg: st.fg });
+  return x + Math.max(bigW(newS), bigW(oldS));
+}
+function clockSec(c) { const p = c.split(':').map(Number); return p[0] * 3600 + p[1] * 60 + (p[2] || 0); }
+function hhmm(sec) { sec = Math.round(sec / 60) * 60; return String(Math.floor(sec / 3600)).padStart(2, '0') + ':' + String(Math.floor(sec / 60) % 60).padStart(2, '0'); }
+/* 2차 장면들의 키 줄 · 도움말 모양을 한 줄로 */
+function keysAt(g, P, N) {
+  g.hline(0, g.h - 2, g.w, '─', { fg: P.rule, bg: P.bg });
+  keyline(g, 1, g.h - 1, { key: { fg: P.bg, bg: P.tx, b: 1 }, lab: { fg: P.mu, bg: P.bg } }, N ? 1 : 2);
+}
+
+/* ================================================================== *
+ * 방향 D · 종이 시각표
+ *   역 벽에 붙은 인쇄 시각표. 시(時)마다 한 줄, 분(分) 숫자가 늘어선다. 지나간 분은 흐리게 지워져 있다.
+ *   지금 탈 열차 칸에 형광펜. 새로고침 · ↑↓ → 형광펜이 칸을 칠하며 옮겨 간다.
+ *   늦음 → 그 칸에 빨간 펜 두 줄(═15═), 실제 올 시각에 빨간 동그라미, 여백에 손글씨로 다른 길.
+ *   바탕은 밝은 종이(light)와 어두운 종이(dark) 두 판. 포인트 색은 형광펜 노랑 하나.
+ *   말투: 시각표 머리글 · 여백 메모체.
+ * ================================================================== */
+const PD = {
+  light: { bg: '#F1ECE0', tx: '#24262A', mu: '#7A7468', faint: '#CCC4B3', past: '#B5AD9C', rule: '#A99F8B', hl: '#FFE04A', hlSoft: '#F7E9A6',
+    hlInk: '#24262A', red: '#C62F28', line: '#00894A', bus: '#0062A8', pencil: '#5B6470', sel: '#E7E0D0' },
+  dark: { bg: '#191814', tx: '#E4DDCD', mu: '#8F8979', faint: '#3A372F', past: '#5D584B', rule: '#4B473D', hl: '#EBD03C', hlSoft: '#5A5222',
+    hlInk: '#191814', red: '#E4564C', line: '#36C276', bus: '#4F9DE2', pencil: '#A0A8B2', sel: '#24221D' },
+};
+function palD(v) { return PD[v.paper === 'dark' ? 'dark' : 'light']; }
+/* 지어낸 시각표(솔내 방면, 평일). 08시 15분 = 지금 탈 열차, 19 · 22분 = 그다음 */
+const TT = {
+  6: [5, 14, 22, 30, 37, 44, 50, 56], 7: [2, 7, 11, 15, 19, 23, 27, 31, 35, 38, 42, 46, 50, 53, 57],
+  8: [1, 4, 8, 11, 15, 19, 22, 26, 30, 33, 37, 41, 44, 48, 52, 56], 9: [0, 4, 8, 13, 18, 23, 28, 33, 38, 44, 50, 56],
+  10: [2, 9, 16, 23, 30, 38, 46, 54], 11: [2, 10, 18, 26, 34, 42, 50, 58],
+};
+const D_NEXT = [15, 19, 22];
+function sceneD(g, v) {
+  const W = g.w, H = g.h, N = W < 100, P = palD(v), F = flags(v), D = v.D1, f = v.f;
+  g.fill(0, 0, W, H, ' ', { bg: P.bg });
+  const h = hdr(v);
+  /* 머리글 */
+  let x = g.text(1, 0, F.empty ? '____역 시각표' : '한빛역 시각표', { fg: P.tx, bg: P.bg, b: 1 });
+  if (!N) g.text(x, 0, '  ·  2호선 솔내 방면  ·  평일', { fg: P.mu, bg: P.bg });
+  g.rtext(W - 1, 0, (h.busy ? '받는 중 · ' : N ? '' : '확인 ') + h.clock + (N ? ' · ' : ' · 호출 ') + h.calls, { fg: h.busy ? P.tx : P.mu, bg: P.bg, b: h.busy });
+  g.hline(0, 1, W, '━', { fg: P.tx, bg: P.bg });
+  if (N) g.text(1, 2, '2호선 솔내 방면 · 평일', { fg: P.mu, bg: P.bg });
+
+  /* 표 */
+  const hours = N ? [7, 8, 9, 10] : [6, 7, 8, 9, 10, 11];
+  const cw = N ? 3 : 4, mx = N ? 5 : 8, y0 = N ? 4 : 3, tblW = N ? W : 78;
+  const nowM = F.loading || F.empty ? null : (clockSec(F.stale || v.state === 'error' ? '08:12:30' : D.clock) - 8 * 3600) / 60;
+  const rowY = hr => y0 + 2 * hours.indexOf(hr);
+  const cellX = (hr, mi) => mx + cw * TT[hr].indexOf(mi);
+  const printed = F.loading ? (v.still ? hours.length : Math.floor(v.af / 3) % (hours.length + 4)) : hours.length;
+  if (!N) { g.text(2, 2, '시', { fg: P.mu, bg: P.bg }); g.text(mx + 1, 2, '분', { fg: P.mu, bg: P.bg }); }
+  hours.forEach((hr, j) => {
+    const y = rowY(hr);
+    if (j >= printed) { g.hline(1, y, tblW - 3, '·', { fg: P.faint, bg: P.bg }); return; }
+    const pastH = nowM != null && hr < 8;
+    g.text(N ? 1 : 2, y, String(hr).padStart(2, '0'), { fg: F.empty || F.loading ? P.faint : pastH ? P.past : P.tx, bg: P.bg, b: !pastH });
+    g.text(N ? 4 : 6, y, '│', { fg: P.rule, bg: P.bg });
+    g.text(N ? 4 : 6, y + 1, '│', { fg: P.rule, bg: P.bg });
+    TT[hr].forEach((mi, i) => {
+      const past = nowM != null && (hr < 8 || (hr === 8 && mi < nowM));
+      const s = F.empty ? '__' : String(mi).padStart(2, '0');
+      g.text(mx + cw * i + 1, y, s, { fg: F.empty || F.loading ? P.faint : past ? P.past : P.tx, bg: P.bg });
+    });
+  });
+  if (!N) g.vline(tblW, 2, 26, '│', { fg: P.rule, bg: P.bg });
+
+  /* 지금 선(연필) — 08시 줄 아래 */
+  const y8 = rowY(8);
+  if (nowM != null && printed >= hours.length) {
+    const L = TT[8]; let k = L.findIndex(m => m >= nowM); if (k < 0) k = L.length;
+    const a = k > 0 ? L[k - 1] : 0, b = L[k], t = b == null ? 0 : (nowM - a) / (b - a);
+    const px = Math.round(mx + cw * (k - 1) + 2 + t * cw);
+    g.text(px, y8 + 1, '▲', { fg: P.pencil, bg: P.bg });
+    g.text(px + 2, y8 + 1, '지금 ' + (F.stale || v.state === 'error' ? '08:12:30' : D.clock).slice(3), { fg: P.pencil, bg: P.bg });
+  }
+
+  /* 고를 것: 보통 = 열차 셋 + 버스 둘 · 늦음 = 다른 길 셋 */
+  const items = F.late ? ALTS.length : (F.loading || F.empty ? 0 : 5);
+  g.items = items;
+  const sel = items ? v.sel % items : 0;
+  /* 형광펜 */
+  const hlCol = F.stale ? mix(P.hl, P.bg, 0.6) : P.hl;
+  const stroke = (cx, cy, wcols, k) => {       // k = 칠한 칸 수(왼쪽부터)
+    for (let i = 0; i < Math.min(wcols, k); i++) { const c = g.at(cx + i, cy); if (c) { c.bg = hlCol; if (c.ch !== ' ') c.fg = P.hlInk; } }
+  };
+  const wipe = v.still ? 99 : Math.min(v.rf, Math.max(0, v.f - v.selAt)) * 1;
+  if (!F.late && !F.errKey && !F.loading && !F.empty && sel < 3) {
+    const mi = D_NEXT[sel], cx = cellX(8, mi);
+    stroke(cx, y8, cw, wipe < 99 ? Math.max(1, wipe) : 99);
+    // 옮겨 가는 꼬리: 앞 칸이 잠깐 옅게 남는다
+    if (!v.still && v.userSel && v.prevSel != null && v.prevSel < 3 && v.f - v.selAt < 6) {
+      const px = cellX(8, D_NEXT[v.prevSel]);
+      for (let i = 0; i < cw; i++) { const c = g.at(px + i, y8); if (c) c.bg = P.hlSoft; }
+    }
+    if (F.errNet && (v.still || (f >> 2) % 2)) g.text(cx + cw, y8, '?', { fg: P.red, bg: P.bg, b: 1 });
+  }
+  if (F.late) {
+    const cx = cellX(8, 15);
+    g.text(cx, y8, '═', { fg: P.red, bg: P.bg, b: 1 }); g.text(cx + cw - 1, y8, '═', { fg: P.red, bg: P.bg, b: 1 });
+    if (N) g.text(cx + 1, y8, '15', { fg: P.red, bg: P.bg, b: 1 });
+    else g.text(cx + 1, y8, '15', { fg: P.red, bg: P.bg, b: 1 });
+    const due = hhmm(clockSec(D.clock) + D.T1.sec), dm = Number(due.slice(3));
+    const near = TT[8].reduce((a, m) => Math.abs(m - dm) < Math.abs(a - dm) ? m : a, TT[8][0]);
+    const rx = cellX(8, near);
+    const grow = v.still ? 99 : v.af;
+    if (grow > 3) {
+      if (N) g.paintFg(rx + 1, y8, 2, 1, P.red, AU | AB);   // 좁은 칸엔 괄호 자리가 없어 빨간 밑줄로
+      else { g.text(rx, y8, '(', { fg: P.red, bg: P.bg, b: 1 }); g.text(rx + cw - 1, y8, ')', { fg: P.red, bg: P.bg, b: 1 }); g.paintFg(rx + 1, y8, 2, 1, P.red); }
+    }
+    // 빨간 펜 화살표 — 15에서 26 쪽으로
+    if (grow > 1) {
+      const ax0 = cx + 1, ax1 = rx + 1, ay = y8 - 1;
+      const n = Math.min(ax1 - ax0, grow * 3);
+      g.text(ax0, ay, '╭', { fg: P.red, bg: P.bg });
+      for (let i = 1; i < n; i++) g.text(ax0 + i, ay, '─', { fg: P.red, bg: P.bg });
+      if (n >= ax1 - ax0) g.text(ax1, ay, '╮', { fg: P.red, bg: P.bg });
+      if (n >= ax1 - ax0) g.text(ax1 + 2, ay, D.T1.min + '분 늦게 옴', { fg: P.red, bg: P.bg, b: 1 });
+    }
+  }
+
+  /* 버스 카드 */
+  const by = N ? (F.late ? 25 : 19) : 17, bx = N ? 1 : 2, bw = N ? W - 2 : tblW - 4;
+  if (!F.empty) {
+    g.text(bx, by, '버스', { fg: P.tx, bg: P.bg, b: 1 });
+    let xx = g.text(bx + 5, by, '══', { fg: P.bus, bg: P.bg });
+    g.text(xx + 1, by, BUS.name + ' · ' + BUS.stop + ' · 시각표 없이 남은 분만 옴', { fg: P.mu, bg: P.bg }, [0, bx + bw]);
+    g.hline(bx, by + 1, bw, '┄', { fg: P.faint, bg: P.bg });
+    const brow = [[D.B1, '곧', 3], [D.B2, '다음', 4]];
+    brow.forEach(([b, lab, item], j) => {
+      const yy = by + 2 + j;
+      if (F.loading) { g.text(bx + 2, yy, '·· 분 · · 정류장 전', { fg: P.faint, bg: P.bg }); return; }
+      g.text(bx + 2, yy, fit(lab, 4), { fg: P.mu, bg: P.bg });
+      g.text(bx + 7, yy, String(b.min).padStart(2, '0') + '분', { fg: F.errNet ? P.mu : P.tx, bg: P.bg, b: 1 });
+      g.text(bx + 13, yy, b.stops + '정류장 전' + (j === 0 && !N ? ' · 지금 ' + STOPS_FULL[b.pos] : ''), { fg: P.mu, bg: P.bg });
+      if (!F.late && sel === item) stroke(bx + 6, yy, 7, wipe < 99 ? Math.max(1, wipe) : 99);
+      if (!F.late) g.hit(bx, yy, bw, 1, { sel: item });
+    });
+  }
+
+  /* 여백 메모(손글씨) */
+  const M = N ? { x: 1, y: 13, w: W - 2 } : { x: tblW + 3, y: 3, w: W - tblW - 4 };
+  let my = M.y;
+  const pen = { fg: P.pencil, bg: P.bg }, ink = { fg: P.tx, bg: P.bg, b: 1 }, red = { fg: P.red, bg: P.bg, b: 1 };
+  const note = (s, st) => { g.text(M.x, my, fit(s, M.w), st); my++; };
+  if (!N) { note('여백 메모', { fg: P.mu, bg: P.bg }); my++; }
+  if (F.empty) {
+    note('적어 둔 역이 아직 없음', ink); my++;
+    note('route.toml 에 역 · 방면을 적으면', pen); note('이 종이에 분이 찍힘', pen); my++;
+    note('  역 = "한빛" · 노선 = "2호선"', { fg: P.mu, bg: P.bg }); note('  방면 = "솔내"', { fg: P.mu, bg: P.bg }); my++;
+    note('(예시 · 파일 이름 · 형식은 M2에서)', { fg: P.past, bg: P.bg });
+    const hx = 1 + ((v.still ? 0 : f) % 8);
+    if (!v.still) for (let i = 0; i < 4; i++) { const c = g.at(hx + i, 0); if (c) { c.bg = P.hlSoft; } }
+  } else if (F.loading) {
+    note('종이 받는 중 · 잠깐', ink); note('첫 응답 오면 형광펜 그음', pen);
+  } else if (F.errKey) {
+    note('실시간 키 없음 → 형광펜 못 그음', red);
+    note('.env 에 SEOUL_SUBWAY_KEY 넣고 r', pen); my++;
+    note('시각표는 인쇄된 거라 그대로 봐도 됨', { fg: P.mu, bg: P.bg });
+    note('버스 키는 따로라 버스는 옴', { fg: P.mu, bg: P.bg });
+  } else if (F.late) {
+    note('15분 차 안 옴 · ' + D.T1.min + '분 뒤에나 옴', red);
+    note('기준 ' + LIMIT + '분 넘음 → 다른 길', pen); my++;
+    ALTS.forEach((a, i) => {
+      const y = my, on = i === sel;
+      g.text(M.x, y, '→', { fg: P.red, bg: P.bg });
+      g.text(M.x + 2, y, '●', { fg: a.color, bg: P.bg });
+      const s = (N ? a.pshort : a.place) + ' · ' + (N ? a.short : a.name) + ' · ' + a.min + '분';
+      const e = g.text(M.x + 4, y, s, { fg: P.tx, bg: P.bg, b: on });
+      g.text(M.x + 4, y + 1, '걸어서 ' + a.walk + '분 · ' + a.stops + a.unit + ' 전', { fg: P.mu, bg: P.bg });
+      if (on) stroke(M.x + 4, y, e - M.x - 4, v.still ? 99 : Math.max(1, (v.f - (v.userSel ? v.selAt : 0)) * 3));
+      g.hit(M.x, y, M.w, 2, { sel: i });
+      my += N ? 2 : 3;
+    });
+  } else {
+    const T = D.T1;
+    const memo = [
+      ['08시 15분 · 이거 타면 됨', T.min + '분 남음 · ' + (T.msg || T.stops + '정거장 전') + ' · 열차 ' + TRAIN_NO[0]],
+      ['08시 19분 · 그다음', D.T2.msg + ' · 분은 안 옴'],
+      ['08시 22분 · 늦게 나오면 이거', '아직 정보 없음 · 시각표만'],
+      ['버스 701 · ' + D.B1.min + '분 뒤 · 가람', D.B1.stops + '정류장 전'],
+      ['버스 701 다음 · ' + D.B2.min + '분 뒤', D.B2.stops + '정류장 전'],
+    ][sel];
+    if (F.stale) { note(F.errQ ? '오늘 1000/1000 다 씀' : '연결 끊김' + (v.still || (f >> 2) % 2 ? ' · 다시 붙는 중' : ''), red); note('형광펜은 08:12:30 자리 그대로', pen); my++; }
+    note(memo[0], ink); note(memo[1], pen); my++;
+    if (!N) {
+      note('다른 칸 보려면 ↑↓', { fg: P.mu, bg: P.bg });
+      note('늦으면 빨간 펜으로 긋고', { fg: P.mu, bg: P.bg });
+      note('여기에 다른 길 적음 · a', { fg: P.mu, bg: P.bg });
+    }
+  }
+  /* 표 칸을 눌러 고르기 */
+  if (!F.late && !F.loading && !F.empty) D_NEXT.forEach((mi, i) => g.hit(cellX(8, mi), y8, cw, 1, { sel: i }));
+  if (!N && !F.empty) g.text(2, 28, fit('※ 흐린 숫자 = 지나간 시각 · 노란 칸 = 지금 탈 열차 · 빨간 펜 = 안 옴', 74), { fg: P.mu, bg: P.bg });
+  keysAt(g, P, N);
+  if (!N) g.rtext(W - 1, H - 1, '30초마다 다시 받음', { fg: P.faint, bg: P.bg });
+}
+function helpD(ctx) {
+  const P = PD[ctx.paper === 'dark' ? 'dark' : 'light'];
+  return {
+    title: '시각표 보는 법',
+    lines: [['r', '다시 받아 형광펜 다시 긋기'], ['a', '빨간 펜 · 다른 길 적기'], ['↑ ↓', '형광펜 옮기기'], ['?', '닫기'], ['q', '끝']],
+    quit: ['종이 접기', [['오늘 시각표 끝'], ['q 한 번 더 · 목업은 Esc']]],
+    pal: { bg: P.bg, frame: P.tx, title: P.tx, text: P.tx, key: P.red, kind: 'heavy' },
+  };
+}
+BX['╭'] = { v: 1, h: 1, u: 0, d: 1, l: 0, r: 1 }; BX['╮'] = { v: 1, h: 1, u: 0, d: 1, l: 1, r: 0 };
+BX['╰'] = { v: 1, h: 1, u: 1, d: 0, l: 0, r: 1 }; BX['╯'] = { v: 1, h: 1, u: 1, d: 0, l: 1, r: 0 };
+
+/* ================================================================== *
+ * 방향 E · 동네 지도
+ *   위에서 내려다본 집 앞 몇백 m. 길은 · , 역은 노선색 ●, 정류장 ▮, 집 ◆(포인트 색 하나).
+ *   새로고침 → 열차 ▶ · 버스 ▶ 가 지도 위에서 한 칸씩 다가온다(지나온 자리에 · 자국).
+ *   늦음 → 내 역을 가운데 두고 반경 원(· 점선)이 퍼지고, 원 안에 든 역 · 정류장이 켜진다
+ *         (seoul-transit decisions/0002의 "300m 안 다른 역 · 정류장"과 같은 계산).
+ *   지도 배치는 지어낸 것이다. 말투: 길 안내체.
+ * ================================================================== */
+const PE = {
+  bg: '#0D1117', tx: '#DCE3EA', mu: '#7D8894', faint: '#262E38', road: '#323C48', big: '#3E4A58', path: '#9AA9B8',
+  home: '#FF9F1C', line: LINE.color, bus: BUS.color, train: '#FFFFFF', sel: '#18202A', panel: '#10161D', ring: '#8A96A3',
+};
+/* 지도 좌표(칸). 넓게: 지도 0 … 77 × 2 … 31, 좁게: 0 … 59 × 2 … 19 */
+const EMAP = {
+  wide: {
+    box: [0, 2, 78, 30], streetsY: [6, 21, 28], streetsX: [12, 40, 62], bigY: 15,
+    lineY: 10, st: { 3: 8, 4: 30, 5: 52, 6: 74 }, home: [40, 25], garam: [22, 15],
+    busX: p => 22 - (BME - p) * 5, alts: [[66, 18], [40, 6], [30, 13]], decoy: [[8, 25], [70, 28], [14, 4]],
+    r: [24, 10], panel: [80, 2, 39],
+  },
+  narrow: {
+    box: [0, 2, 60, 18], streetsY: [4, 17], streetsX: [9, 26, 46], bigY: 12,
+    lineY: 7, st: { 3: 4, 4: 20, 5: 36, 6: 52 }, home: [30, 16], garam: [14, 12],
+    busX: p => 14 - (BME - p) * 3, alts: [[47, 10], [29, 3], [23, 9]], decoy: [[4, 15], [56, 15]],
+    r: [18, 7], panel: [1, 21, 58],
+  },
+};
+const E_WALK = { station: 2, stop: 4 };   // 집에서 걸어서(분) — 지어낸 값
+function walkAdvice(min, walk) {
+  if (min == null) return '서두를 필요 없음';
+  const d = min - walk;
+  if (d < 0) return '지금 나가도 놓침 · 다음 차';
+  if (d <= 1) return '지금 나가면 딱';
+  return d + '분 여유';
+}
+function sceneE(g, v) {
+  const W = g.w, H = g.h, N = W < 100, P = PE, F = flags(v), D = v.D1, D0 = v.D0, f = v.f;
+  const Mp = N ? EMAP.narrow : EMAP.wide;
+  const [bx0, by0, bw, bh] = Mp.box, inMap = (x, y) => x >= bx0 && x < bx0 + bw && y >= by0 && y < by0 + bh;
+  const clip = [bx0, bx0 + bw];
+  g.fill(0, 0, W, H, ' ', { bg: P.bg });
+  const h = hdr(v);
+  let x = g.text(1, 0, '집 앞 지도', { fg: P.tx, bg: P.bg, b: 1 });
+  if (!N) g.text(x, 0, '  ·  한빛역 · 가람정류장 둘레', { fg: P.mu, bg: P.bg });
+  g.rtext(W - 1, 0, (h.busy ? '다시 보는 중 · ' : '') + h.clock + ' · 호출 ' + h.calls, { fg: h.busy ? P.tx : P.mu, bg: P.bg, b: h.busy });
+  g.hline(0, 1, W, '─', { fg: P.faint, bg: P.bg });
+
+  /* 안개(불러오는 중): 집에서부터 지도가 펴진다 */
+  const [hx, hy] = Mp.home;
+  const fog = F.loading ? (v.still ? 99 : (v.af * 0.6) % 50) : 99;
+  const vis = (xx, yy) => Math.hypot((xx - hx) / 2.3, yy - hy) <= fog;
+  const put = (xx, yy, s, st) => { if (inMap(xx, yy) && vis(xx, yy)) g.text(xx, yy, s, st, clip); };
+
+  /* 길 */
+  for (const yy of Mp.streetsY) for (let xx = bx0; xx < bx0 + bw; xx += 2) put(xx, yy, '·', { fg: P.road, bg: P.bg });
+  for (const xx of Mp.streetsX) for (let yy = by0; yy < by0 + bh; yy++) put(xx, yy, '·', { fg: P.road, bg: P.bg });
+  for (let xx = bx0; xx < bx0 + bw; xx++) put(xx, Mp.bigY, '─', { fg: P.big, bg: P.bg });
+  put(bx0 + 1, Mp.bigY - 1, '큰길', { fg: P.road, bg: P.bg });
+  if (F.loading) {
+    for (let yy = by0; yy < by0 + bh; yy++) for (let xx = bx0; xx < bx0 + bw; xx += 2) if (!vis(xx, yy)) g.text(xx, yy, '░', { fg: P.faint, bg: P.bg });
+  }
+  /* 2호선(땅속) */
+  const dead = F.errKey, dim = F.stale;
+  const lc = dead ? P.faint : dim ? mix(P.line, P.bg, 0.45) : mix(P.line, P.bg, 0.35);
+  for (let xx = bx0; xx < bx0 + bw; xx++) put(xx, Mp.lineY, '╍', { fg: lc, bg: P.bg });
+  put(bx0 + bw - 9, Mp.lineY - 1, '2호선 ▸', { fg: lc, bg: P.bg });
+  /* 버스 길(큰길 위) */
+  const bcol = dim ? mix(P.bus, P.bg, 0.45) : P.bus;
+  for (let xx = bx0; xx <= Mp.garam[0]; xx++) put(xx, Mp.bigY, '═', { fg: mix(bcol, P.bg, 0.3), bg: P.bg });
+
+  /* 늦음: 반경 원 */
+  const [mx0, my0] = [Mp.st[ME], Mp.lineY], [rx, ry] = Mp.r;
+  const grow = F.late ? (v.still ? 1 : clamp(v.af / 14, 0, 1)) : 0;
+  const inR = (xx, yy) => Math.hypot((xx - mx0) / rx, (yy - my0) / ry) <= grow + 1e-9;
+  if (F.late) {
+    const R = grow;
+    const seen = new Set();
+    for (let k = 0; k < 360; k += 2) {
+      const a = k * Math.PI / 180, xx = Math.round(mx0 + Math.cos(a) * rx * R), yy = Math.round(my0 + Math.sin(a) * ry * R);
+      const key = xx + ',' + yy; if (seen.has(key)) continue; seen.add(key);
+      const c = g.at(xx, yy); if (!c || !inMap(xx, yy)) continue;
+      if (c.ch === ' ' || c.ch === '·' || c.ch === '─' || c.ch === '╍' || c.ch === '═') g.text(xx, yy, '·', { fg: P.ring, bg: P.bg, b: 1 });
+    }
+    if (R >= 1) { const ty = my0 - ry >= by0 + 1 ? my0 - ry : my0 + ry; if (inMap(mx0 - 3, ty)) g.text(mx0 - 3, ty, ' 300m ', { fg: P.ring, bg: P.bg, b: 1 }); }
+  }
+
+  /* 걷는 길: 집 → 고른 곳 */
+  const items = F.late ? ALTS.length : (F.loading || F.empty || F.errKey ? (F.errKey ? 2 : 0) : 4);
+  g.items = items;
+  const sel = items ? v.sel % items : 0;
+  const target = F.late ? Mp.alts[sel] : F.errKey ? Mp.garam : (sel < 2 ? [mx0, my0] : Mp.garam);
+  const showPath = !F.empty && !F.loading;
+  if (showPath) {
+    const from = F.late ? [mx0, my0] : [hx, hy], [tx_, ty_] = target;
+    const pc = F.late ? mix(ALTS[sel].color, P.bg, 0.15) : P.path;
+    const n = v.still ? 999 : Math.max(0, (v.f - (v.userSel ? v.selAt : 0)) * 3);
+    const pts = [];
+    for (let yy = from[1]; yy !== ty_; yy += Math.sign(ty_ - from[1])) pts.push([from[0], yy]);
+    for (let xx = from[0]; xx !== tx_; xx += Math.sign(tx_ - from[0])) pts.push([xx, ty_]);
+    pts.slice(0, n).forEach(([xx, yy], i) => { if (i % 1 === 0 && !(xx === from[0] && yy === from[1])) { const c = g.at(xx, yy); if (c && c.ch !== '●' && c.ch !== '▮') put(xx, yy, '·', { fg: pc, bg: P.bg, b: 1 }); } });
+  }
+
+  /* 역 · 정류장 */
+  for (const [i, xx] of Object.entries(Mp.st)) {
+    const me = Number(i) === ME;
+    put(xx, Mp.lineY, '●', { fg: dead ? P.faint : me ? P.line : mix(P.line, P.bg, 0.25), bg: P.bg, b: me });
+    const nm = STATIONS[i] + (me ? '역' : '');
+    put(xx - (tw(nm) >> 1), Mp.lineY + 1, nm, me ? { fg: P.tx, bg: P.bg, b: 1 } : { fg: P.mu, bg: P.bg });
+  }
+  put(Mp.garam[0], Mp.garam[1], '▮', { fg: bcol, bg: P.bg, b: 1 });
+  put(Mp.garam[0] - 2, Mp.garam[1] + 1, '가람', { fg: P.tx, bg: P.bg, b: 1 });
+  Mp.decoy.forEach(([xx, yy]) => put(xx, yy, '▮', { fg: P.faint, bg: P.bg }));
+  ALTS.forEach((a, i) => {
+    const [xx, yy] = Mp.alts[i], lit = F.late && inR(xx, yy), on = lit && i === sel;
+    const glyph = a.kind === '지하철' ? '●' : '▮';
+    put(xx, yy, glyph, { fg: lit ? a.color : P.faint, bg: P.bg, b: lit });
+    if (lit) {
+      const lab = ' ' + (N ? a.pshort : a.place) + ' ' + a.short + ' ' + a.min + '분 ';
+      const lx = Math.min(xx + 2, bx0 + bw - tw(lab));
+      put(lx, yy, lab, on ? { fg: P.bg, bg: a.color, b: 1 } : { fg: a.color, bg: P.bg, b: 1 });
+      g.hit(xx - 1, yy, tw(lab) + 3, 1, { sel: i });
+    }
+  });
+  /* 집 */
+  if (!F.empty) {
+    put(hx, hy, '◆', { fg: P.home, bg: P.bg, b: 1 });
+    put(hx + 2, hy, '집', { fg: P.home, bg: P.bg, b: 1 });
+  } else {
+    const blink = v.still || (f >> 2) % 2;
+    put(hx, hy, blink ? '◇' : ' ', { fg: P.home, bg: P.bg, b: 1 });
+    put(hx + 2, hy, '집 자리?', { fg: mix(P.home, P.bg, 0.4), bg: P.bg });
+  }
+
+  /* 열차 · 버스 점 */
+  const slide = (a, b) => (b != null && a != null && v.rf < 9 && !v.still) ? a + (b - a) * ease(v.rf / 8) : b;
+  const trainX = p => {
+    if (p == null) return null;
+    const ks = Object.keys(Mp.st).map(Number), lo = ks[0], hi = ks[ks.length - 1];
+    if (p < lo) return -1;
+    const k = Math.min(Math.floor(p), hi - 1), t = p - k;
+    return Math.round(Mp.st[k] + (Mp.st[k + 1] - Mp.st[k]) * t);
+  };
+  if (!F.loading && !F.empty && !dead) {
+    const T = [[D0.T1.pos, D.T1.pos, TRAIN_NO[0], true]];
+    if (!F.late) T.push([D0.T2.pos, D.T2.pos, TRAIN_NO[1], false]);
+    for (const [a, b, no, first] of T) {
+      const p = slide(a, b), xx = trainX(p), x0 = trainX(a);
+      if (xx === -1 || xx == null) {
+        const s = '◂ ' + no + (first && F.late ? ' · ' + D.T1.min + '분 · ' + D.T1.stops + '정거장 전 · 늦음' : ' · 아직 지도 밖');
+        g.text(bx0 + 1, Mp.lineY - (first ? 1 : 2), s, { fg: first ? P.tx : P.mu, bg: P.bg, b: first }, clip);
+        continue;
+      }
+      if (x0 != null && x0 >= 0 && x0 < xx && v.rf < 16 && !v.still) for (let k = x0; k < xx; k++) { const c = g.at(k, Mp.lineY); if (c && c.ch === '╍') g.text(k, Mp.lineY, '·', { fg: '#FFFFFF', bg: P.bg }); }
+      put(xx, Mp.lineY, '▶', { fg: dim ? P.mu : P.train, bg: P.bg, b: 1 });
+      if (first) put(Math.max(bx0 + 1, xx - 2), Mp.lineY - 1, no, { fg: dim ? P.mu : P.tx, bg: P.bg, b: 1 });
+    }
+    const bp = slide(D0.B1.pos, D.B1.pos), bxx = Math.round(Mp.busX(bp)), bx_0 = Math.round(Mp.busX(D0.B1.pos));
+    if (bx_0 < bxx && v.rf < 16 && !v.still) for (let k = bx_0; k < bxx; k++) put(k, Mp.bigY, '·', { fg: '#FFFFFF', bg: P.bg });
+    put(bxx, Mp.bigY, '▶', { fg: dim ? P.mu : P.train, bg: P.bg, b: 1 });
+    put(Math.max(bx0 + 1, bxx - 1), Mp.bigY + 1, '701', { fg: dim ? P.mu : P.tx, bg: P.bg, b: 1 });
+    if (F.errNet && (v.still || (f >> 2) % 2)) put(bxx + 2, Mp.bigY - 1, '?', { fg: P.home, bg: P.bg, b: 1 });
+  }
+
+  /* 길 안내 판 */
+  const [px, py, pw] = Mp.panel;
+  if (!N) g.vline(px - 2, 2, 30, '│', { fg: P.faint, bg: P.bg }); else g.hline(0, py - 1, W, '─', { fg: P.faint, bg: P.bg });
+  let yy = py;
+  const line = (s, st) => { g.text(px, yy, fit(s, pw), st); yy++; };
+  const T1 = D.T1;
+  line('길 안내', { fg: P.mu, bg: P.bg }); if (!N) yy++;
+  if (F.empty) {
+    line('지도에 찍을 곳이 아직 없음', { fg: P.tx, bg: P.bg, b: 1 }); if (!N) yy++;
+    line('route.toml 에 집 근처 역 · 정류장을', { fg: P.tx, bg: P.bg });
+    line('적으면 이 지도에 점이 찍힘', { fg: P.tx, bg: P.bg }); if (!N) yy++;
+    line('  역 = "한빛" · 정류장 = "가람"', { fg: P.mu, bg: P.bg });
+    line('(예시 · 파일 이름 · 형식은 M2에서)', { fg: P.faint, bg: P.bg });
+  } else if (F.loading) {
+    line('지도 펴는 중 · 집부터', { fg: P.tx, bg: P.bg, b: 1 });
+    line('열차 · 버스 자리 받으면 점이 찍힘', { fg: P.mu, bg: P.bg });
+  } else {
+    if (F.errKey) { line('열차 키 없음 → 열차 점을 못 찍음', { fg: P.tx, bg: P.bg, b: 1 }); line('.env 에 SEOUL_SUBWAY_KEY 넣고 r', { fg: P.mu, bg: P.bg }); yy++; }
+    if (F.errQ) { line('오늘 1000/1000 다 씀 · 0시에 다시', { fg: P.tx, bg: P.bg, b: 1 }); line('점은 08:12:30 자리에서 멈춤', { fg: P.mu, bg: P.bg }); yy++; }
+    if (F.errNet) { line('연결 끊김' + (v.still || (f >> 2) % 2 ? ' · 다시 붙는 중' : ''), { fg: P.tx, bg: P.bg, b: 1 }); line('점은 08:12:30 자리', { fg: P.mu, bg: P.bg }); yy++; }
+    if (F.late) { line('한빛역 2호선 ' + T1.min + '분 · 늦음', { fg: P.tx, bg: P.bg, b: 1 }); line('300m 안에서 다른 길 ' + ALTS.length + '개 켜짐', { fg: P.mu, bg: P.bg }); if (!N) yy++; }
+    const rows = F.late ? ALTS.map(a => [a.kind === '지하철' ? '●' : '▮', a.color, (N ? a.pshort : a.place) + ' · ' + a.short + ' · ' + a.min + '분 후', '걸어서 ' + a.walk + '분 · ' + walkAdvice(a.min, a.walk)])
+      : F.errKey ? [
+        ['▮', P.bus, '가람정류장 · 701 · ' + D.B1.min + '분 후', '걸어서 ' + E_WALK.stop + '분 · ' + walkAdvice(D.B1.min, E_WALK.stop)],
+        ['▮', P.bus, '가람정류장 · 701 다음 · ' + D.B2.min + '분 후', '걸어서 ' + E_WALK.stop + '분 · ' + walkAdvice(D.B2.min, E_WALK.stop)]]
+      : [
+        ['●', P.line, '한빛역 · 2호선 · ' + T1.min + '분 후', '걸어서 ' + E_WALK.station + '분 · ' + (F.stale ? '08:12:30 기준' : walkAdvice(T1.min, E_WALK.station))],
+        ['●', P.line, '한빛역 · 다음 열차', D.T2.msg + ' · ' + walkAdvice(null)],
+        ['▮', P.bus, '가람정류장 · 701 · ' + D.B1.min + '분 후', '걸어서 ' + E_WALK.stop + '분 · ' + walkAdvice(D.B1.min, E_WALK.stop)],
+        ['▮', P.bus, '가람정류장 · 701 다음 · ' + D.B2.min + '분 후', '걸어서 ' + E_WALK.stop + '분 · ' + walkAdvice(D.B2.min, E_WALK.stop)]];
+    const step = N ? 2 : 3;
+    rows.forEach(([gl, col, a, b], i) => {
+      const on = i === sel, y = yy + i * step;
+      if (y + 1 >= H - 2) return;
+      g.fill(px - 1, y, pw + 1, 2, ' ', { bg: on ? P.sel : P.bg });
+      g.text(px - 1, y, on ? '▸' : ' ', { fg: P.home, bg: on ? P.sel : P.bg, b: 1 });
+      g.text(px + 1, y, gl, { fg: dim ? P.mu : col, bg: on ? P.sel : P.bg, b: 1 });
+      g.text(px + 3, y, fit(a, pw - 3), { fg: P.tx, bg: on ? P.sel : P.bg, b: on || i === 0 });
+      g.text(px + 3, y + 1, fit(b, pw - 3), { fg: P.mu, bg: on ? P.sel : P.bg });
+      g.hit(px - 1, y, pw + 1, 2, { sel: i });
+    });
+    yy += rows.length * step;
+    if (!N && !F.late && yy < H - 5) { yy++; line('늦으면 한빛역 둘레 300m 원이 펴짐 · a', { fg: P.mu, bg: P.bg }); }
+  }
+  if (!N) g.text(px, H - 4, fit('◆ 집  ● 역  ▮ 정류장  ▶ 열차 · 버스', pw), { fg: P.mu, bg: P.bg });
+  g.hline(0, H - 2, W, '─', { fg: P.faint, bg: P.bg });
+  keyline(g, 1, H - 1, { key: { fg: P.bg, bg: P.tx, b: 1 }, lab: { fg: P.mu, bg: P.bg } }, N ? 1 : 2);
+  if (!N) g.rtext(W - 1, H - 1, '30초마다 다시 봄', { fg: P.faint, bg: P.bg });
+}
+const HELP_E = {
+  title: '지도 보는 법',
+  lines: [['r', '지금 자리 다시 보기'], ['a', '300m 원 펴기 · 접기'], ['↑ ↓', '갈 곳 고르기 · 걷는 길 표시'], ['?', '닫기'], ['q', '끝']],
+  quit: ['지도 접기', [['조심히 다녀와'], ['q 한 번 더 · 목업은 Esc']]],
+  pal: { bg: '#141B23', frame: PE.mu, title: PE.tx, text: PE.tx, key: PE.home, kind: 'light' },
+};
+
+/* ================================================================== *
+ * 방향 F · 승차권
+ *   오늘 탈 차편마다 종이 승차권 한 장. 가장 가까운 편이 맨 앞에 크게, 나머지는 뒤에 묶음으로.
+ *   새로고침 → 맨 앞 표의 남은 분이 인쇄되듯(▒ 줄이 지나가며) 다시 찍힌다.
+ *   지나간 편은 오른쪽 "지난 표" 더미에 펀치 구멍(○)이 뚫린 채 쌓인다.
+ *   늦음 → 맨 앞 표에 빨간 "지연" 도장, 그 뒤로 다른 길 승차권이 겹쳐 나온다.
+ *   ↑↓ → 고른 표가 맨 앞으로 나온다. 포인트 색은 도장 빨강 하나. 말투: 승차권 인쇄체.
+ * ================================================================== */
+const PF = {
+  bg: '#15171B', tx: '#E4E0D6', mu: '#7B7F87', faint: '#2C3036',
+  paper: '#ECE6D8', paper2: '#D9D3C5', paper3: '#C9C3B4', ink: '#24272C', pmu: '#6F6A60', pfaint: '#B3AC9E', edge: '#9A9382',
+  stamp: '#D3222D', line: LINE.color, bus: BUS.color, rule: '#2A2E34',
+};
+function ticketBox(g, x, y, w, h, paper, edge, dashed) {
+  g.fill(x, y, w, h, ' ', { bg: paper });
+  const hz = dashed ? '╌' : '─', vt = dashed ? '╎' : '│';
+  g.text(x, y, '┌' + hz.repeat(w - 2) + '┐', { fg: edge, bg: paper });
+  g.text(x, y + h - 1, '└' + hz.repeat(w - 2) + '┘', { fg: edge, bg: paper });
+  for (let j = 1; j < h - 1; j++) { g.text(x, y + j, vt, { fg: edge, bg: paper }); g.text(x + w - 1, y + j, vt, { fg: edge, bg: paper }); }
+}
+function lineBadge(g, x, y, s, color) { return g.text(x, y, ' ' + s + ' ', { fg: '#FFFFFF', bg: color, b: 1 }); }
+/* 도장: 빨간 겹선 상자. k = 찍힌 뒤 지난 프레임(0 … 2는 꽉 찬 빨강으로 번쩍) */
+function stampF(g, x, y, w, lines, k, paper) {
+  const P = PF, h = lines.length + 2;
+  if (k < 2) { g.fill(x, y, w, h, ' ', { bg: P.stamp }); lines.forEach((l, j) => g.ctext(x, w, y + 1 + j, l, { fg: paper, bg: P.stamp, b: 1 })); return; }
+  g.fill(x + 1, y + 1, w - 2, h - 2, ' ', { bg: paper });
+  g.box(x, y, w, h, { fg: P.stamp, bg: paper }, 'double');
+  lines.forEach((l, j) => g.ctext(x + 1, w - 2, y + 1 + j, l, { fg: P.stamp, bg: paper, b: j === 0 }));
+}
+function sceneF(g, v) {
+  const W = g.w, H = g.h, N = W < 100, P = PF, F = flags(v), D = v.D1, D0 = v.D0, f = v.f;
+  g.fill(0, 0, W, H, ' ', { bg: P.bg });
+  const h = hdr(v);
+  let x = g.text(1, 0, '오늘 승차권', { fg: P.tx, bg: P.bg, b: 1 });
+  g.text(x, 0, ' · 출근', { fg: P.mu, bg: P.bg });
+  g.rtext(W - 1, 0, (h.busy ? '발권 중 · ' : '발권 ') + h.clock + ' · 호출 ' + h.calls, { fg: h.busy ? P.tx : P.mu, bg: P.bg, b: h.busy });
+  g.hline(0, 1, W, '─', { fg: P.rule, bg: P.bg });
+  const now = clockSec(F.stale || v.state === 'error' ? '08:12:30' : D.clock);
+
+  /* 표 목록 */
+  const T = [
+    { kind: 'T', badge: LINE.short, color: P.line, name: LINE.name, route: '한빛 → 솔내', time: '08:15', min: D.T1.min, min0: D0.T1.min, sub: '열차 ' + TRAIN_NO[0] + ' · ' + (D.T1.msg || D.T1.stops + '정거장 전') },
+    { kind: 'B', badge: BUS.no, color: P.bus, name: BUS.name, route: '가람 → 한빛역앞', time: hhmm(now + D.B1.min * 60), min: D.B1.min, min0: D0.B1.min, sub: D.B1.stops + '정류장 전 · 지금 ' + STOPS_FULL[D.B1.pos] },
+    { kind: 'T', badge: LINE.short, color: P.line, name: LINE.name, route: '한빛 → 솔내', time: '08:19', min: null, sub: '열차 ' + TRAIN_NO[1] + ' · ' + D.T2.msg },
+    { kind: 'B', badge: BUS.no, color: P.bus, name: BUS.name, route: '가람 → 한빛역앞', time: hhmm(now + D.B2.min * 60), min: D.B2.min, min0: D0.B2.min, sub: D.B2.stops + '정류장 전' },
+  ];
+  const lateT = { kind: 'T', badge: LINE.short, color: P.line, name: LINE.name, route: '한빛 → 솔내', time: hhmm(clockSec(D.clock) + D.T1.sec), min: D.T1.min, min0: D0.T1.min, sub: '열차 ' + TRAIN_NO[0] + ' · ' + D.T1.stops + '정거장 전 · 08:15 편' };
+  const altT = ALTS.map(a => ({ kind: a.kind === '지하철' ? 'T' : 'B', badge: a.short, color: a.color, name: a.name, route: a.place + ' 에서', time: hhmm(clockSec(D.clock) + a.min * 60), min: a.min, sub: '걸어서 ' + a.walk + '분 · ' + a.stops + a.unit + ' 전' }));
+
+  const items = F.late ? altT.length : (F.loading || F.empty ? 0 : (F.errKey ? 2 : T.length));
+  g.items = items;
+  const sel = items ? v.sel % items : 0;
+  const list = F.errKey ? [T[1], T[3]] : T;
+  const order = F.late ? null : [sel].concat(list.map((_, i) => i).filter(i => i !== sel));
+
+  /* 맨 앞 표 */
+  const FR = N ? { x: 1, y: 3, w: 58, h: 11, stub: 10 } : { x: 2, y: 3, w: 72, h: 11, stub: 14 };
+  const front = F.late ? lateT : F.empty || F.loading ? null : (F.errKey ? { kind: 'T', badge: LINE.short, color: P.faint, name: LINE.name, route: '한빛 → 솔내', time: '--:--', min: null, sub: '열차 정보 없음' } : list[order[0]]);
+  // ↑↓로 바뀌면 오른쪽에서 밀려 들어온다
+  const slideIn = (!F.late && v.userSel && !v.still) ? Math.max(0, 12 - (v.f - v.selAt) * 3) : 0;
+  const fx = FR.x + slideIn;
+  if (F.empty) {
+    ticketBox(g, FR.x, FR.y, FR.w, FR.h, P.bg, P.mu, true);
+    const cx = FR.x + 3;
+    g.text(cx, FR.y + 2, '발권할 표가 아직 없음', { fg: P.tx, bg: P.bg, b: 1 });
+    g.text(cx, FR.y + 4, fit('route.toml 에 탈 노선을 적으면 여기서 표가 나옴', FR.w - 6), { fg: P.tx, bg: P.bg });
+    g.text(cx, FR.y + 6, fit('  역 = "한빛" · 노선 = "2호선" · 방면 = "솔내"', FR.w - 6), { fg: P.mu, bg: P.bg });
+    g.text(cx, FR.y + 7, fit('  정류장 = "가람" · 노선 = "701"', FR.w - 6), { fg: P.mu, bg: P.bg });
+    g.text(cx, FR.y + 9, '(예시 · 파일 이름 · 형식은 M2에서)', { fg: P.mu, bg: P.bg });
+    const blink = v.still || (f >> 2) % 2;
+    g.text(FR.x + FR.w - 6, FR.y + 1, blink ? '▮' : ' ', { fg: P.stamp, bg: P.bg });
+  } else {
+    // 인쇄 중(불러오는 중)이면 표가 위에서부터 한 줄씩 나온다
+    const shown = F.loading ? (v.still ? FR.h : (Math.floor(v.af / 2) % (FR.h + 6))) : FR.h;
+    g.hline(FR.x - (N ? 0 : 1), FR.y - 1, FR.w + (N ? 0 : 2), '▁', { fg: P.faint, bg: P.bg });
+    if (shown > 0) {
+      const tmp = new Grid(FR.w, FR.h, P.ink, P.paper);
+      const put = (xx, yy, s, st) => tmp.text(xx, yy, s, Object.assign({ bg: P.paper }, st));
+      ticketBox(tmp, 0, 0, FR.w, FR.h, P.paper, P.edge);
+      for (let j = 1; j < FR.h - 1; j++) put(FR.stub, j, '╎', { fg: P.pfaint });
+      if (F.loading) {
+        put(FR.stub + 2, 2, '발권 중 ·····', { fg: P.pmu, b: 1 });
+        put(FR.stub + 2, 4, '첫 응답을 받으면 남은 분을 찍음', { fg: P.pmu });
+      } else {
+        const t = front;
+        lineBadge(tmp, 2, 2, t.badge, t.color);
+        put(2, 4, N ? '출근' : '출근 · 편도', { fg: P.pmu });
+        put(2, FR.h - 3, '○', { fg: P.pfaint });
+        put(2, FR.h - 2, N ? '검표' : '검표 자리', { fg: P.pfaint });
+        const mx = FR.stub + 2;
+        put(mx, 1, fit(t.name + ' · ' + t.route + ' · ' + t.time, FR.w - mx - 2), { fg: P.ink, b: 1 });
+        put(mx, 2, fit(t.sub, FR.w - mx - 2), { fg: P.pmu });
+        const stale = F.stale;
+        const numS = t.min == null ? '--' : String(t.min), oldS = t.min0 == null ? numS : String(t.min0);
+        const nx = mx, ny = 4;
+        const pr = v.still ? 99 : v.rf;
+        const ink = stale ? P.pmu : P.ink;
+        if (pr < 6 && numS !== oldS) {
+          // 인쇄 머리가 지나간다: 왼쪽은 새 숫자, 머리 자리는 ▒, 오른쪽은 옛 숫자
+          const headX = Math.round(pr / 5 * (bigW(numS) + 2));
+          const a = new Grid(FR.w, FR.h, P.ink, P.paper), b = new Grid(FR.w, FR.h, P.ink, P.paper);
+          bigNum(a, nx, ny, numS, { fg: ink, bg: P.paper }); bigNum(b, nx, ny, oldS, { fg: ink, bg: P.paper });
+          for (let j = 0; j < 5; j++) for (let i = 0; i < Math.max(bigW(numS), bigW(oldS)) + 2; i++) {
+            const src = nx + i < nx + headX ? a : b, c = src.at(nx + i, ny + j);
+            if (c && c.ch !== ' ') put(nx + i, ny + j, c.ch, { fg: c.fg });
+          }
+          for (let j = 0; j < 5; j++) put(nx + headX, ny + j, '▒', { fg: P.pmu });
+        } else bigNum(tmp, nx, ny, numS, { fg: ink, bg: P.paper });
+        const ux = nx + Math.max(bigW(numS), 6) + 2;
+        put(ux, ny + 4, t.min == null ? '분은 안 옴' : '분 후', { fg: ink, b: 1 });
+        if (!N) put(ux, ny + 1, t.time + (t.min == null ? ' 예정' : ' 쯤'), { fg: P.pmu });
+        if (stale) put(mx, FR.h - 2, fit('08:12:30 에 찍은 표 · ' + (F.errQ ? '오늘 1000/1000' : '통신 끊김'), FR.w - mx - 2), { fg: P.pmu });
+        else put(mx, FR.h - 2, fit(F.late ? '기준 ' + LIMIT + '분 넘음 · 아래 다른 표' : '30초마다 다시 찍음', FR.w - mx - 2), { fg: P.pfaint });
+        // 도장
+        const sw = N ? 16 : 18, sx = FR.w - sw - 2, sy = 3;
+        const sk = v.still ? 9 : v.af;
+        if (F.late) stampF(tmp, sx, sy, sw, ['지 연', D.T1.min + '분 후 옴'], sk, P.paper);
+        if (F.errKey) stampF(tmp, sx, sy, sw, ['발권 불가', '실시간 키 없음'], 9, P.paper);
+        if (F.errQ) stampF(tmp, sx, sy, sw, ['오늘 마감', '1000/1000'], 9, P.paper);
+        if (F.errNet) stampF(tmp, sx, sy, sw, ['통신 끊김', (v.still || (f >> 2) % 2) ? '다시 붙는 중' : ''], 9, P.paper);
+      }
+      // 임시 격자 → 화면(오른쪽으로 밀려 있으면 잘린다)
+      for (let j = 0; j < Math.min(shown, FR.h); j++) for (let i = 0; i < FR.w; i++) {
+        const c = tmp.at(i, j); if (c.w === 0) continue;
+        const X = fx + i; if (X + (c.w === 2 ? 1 : 0) >= W - 1) continue;
+        g.text(X, FR.y + j, c.ch, { fg: c.fg, bg: c.bg, b: c.a & AB, d: c.a & AD, r: c.a & AR });
+      }
+      if (F.errKey) g.text(FR.x + 1, FR.y + FR.h, fit('.env 에 SEOUL_SUBWAY_KEY 넣고 r · 버스 표는 따로 나옴', FR.w), { fg: P.mu, bg: P.bg });
+    }
+  }
+
+  /* 뒤에 쌓인 표 묶음 */
+  const deckY = FR.y + FR.h + (F.errKey ? 2 : 1);
+  const deck = F.late ? altT.map((t, i) => ({ t, i })) : (F.empty || F.loading ? [] : order.slice(1).map(i => ({ t: list[i], i })));
+  const dw = FR.w - 4;
+  deck.forEach(({ t, i }, k) => {
+    const shift = F.late ? (v.still ? 0 : Math.max(0, 30 - (v.af - k * 3) * 6)) : 0;
+    const y = deckY + k * 3, dx = FR.x + 2 + (N ? k : k * 2) + shift;
+    if (y + 2 >= H - 2 || dx >= W - 6) return;
+    const on = F.late && i === sel;
+    const paper = on ? P.paper : k === 0 ? P.paper2 : P.paper3;
+    const w = Math.min(dw - (N ? k : k * 2), W - 1 - dx);
+    if (w < 24) return;   // 미끄러져 들어오는 중이라 아직 화면 밖
+    ticketBox(g, dx, y, w, 3, paper, P.edge);
+    g.text(dx + (N ? 8 : 12), y + 1, '╎', { fg: P.pfaint, bg: paper });
+    lineBadge(g, dx + 2, y + 1, t.badge, t.color);
+    const side = !N && w > 60;
+    const s = (side ? '' : t.name + ' · ') + t.route + ' · ' + (t.min == null ? '분 없음' : t.min + '분 후') + ' · ' + t.time;
+    g.text(dx + (N ? 10 : 14), y + 1, fit(s, w - (N ? 11 : 15) - (side ? 26 : 0)), { fg: P.ink, bg: paper, b: on });
+    if (side) g.rtext(dx + w - 2, y + 1, fit(t.sub, 22, 'r'), { fg: P.pmu, bg: paper });
+    if (on) g.text(dx - 1, y + 1, '▸', { fg: P.stamp, bg: P.bg, b: 1 });
+    g.hit(dx, y, w, 3, { sel: i });
+  });
+  if (!F.late && !F.empty && !F.loading) g.hit(FR.x, FR.y, FR.w, FR.h, { sel: order[0] });
+
+  /* 지난 표(펀치) */
+  const past = [['2', P.line, '2호선 · 한빛 → 솔내 · 08:11'], ['701', P.bus, '간선 701 · 가람 → 한빛역앞 · 08:04']];
+  if (!F.empty && !F.loading) {
+    if (!N) {
+      const px = 78, pw = 40;
+      g.text(px, 3, '지난 표', { fg: P.mu, bg: P.bg });
+      past.forEach(([b, c, s], k) => {
+        const y = 5 + k * 4;
+        ticketBox(g, px, y, pw, 3, P.paper3, P.edge);
+        lineBadge(g, px + 2, y + 1, b, mix(c, P.paper3, 0.35));
+        g.text(px + 8, y + 1, fit(s, pw - 12), { fg: P.pmu, bg: P.paper3 });
+        g.text(px + pw - 3, y + 1, '●', { fg: P.bg, bg: P.paper3 });      // 뚫린 구멍 = 책상 색이 비침
+      });
+      g.text(px, 14, fit('○ 펀치 = 떠난 편 · 떠나면 앞 표가 여기로 빠짐', pw), { fg: P.mu, bg: P.bg });
+      if (F.late) {
+        g.text(px, 17, '원래 표', { fg: P.mu, bg: P.bg });
+        g.text(px, 18, fit('701 · ' + D.B1.min + '분 후 · ' + D.B1.stops + '정류장 전', pw), { fg: P.tx, bg: P.bg });
+        g.text(px, 19, fit('2호선 다음 · ' + D.T2.msg, pw), { fg: P.mu, bg: P.bg });
+      } else g.text(px, 17, fit(F.errKey ? '열차 표는 키를 넣으면 나옴' : '늦으면 맨 앞 표에 도장 · a', pw), { fg: P.mu, bg: P.bg });
+    } else {
+      const y = H - 4;
+      let xx = g.text(1, y, '지난 표 ', { fg: P.mu, bg: P.bg });
+      xx = g.text(xx, y, '○', { fg: P.mu, bg: P.bg, b: 1 }); xx = g.text(xx, y, ' 08:11 2호선  ', { fg: P.mu, bg: P.bg });
+      xx = g.text(xx, y, '○', { fg: P.mu, bg: P.bg, b: 1 }); g.text(xx, y, ' 08:04 701', { fg: P.mu, bg: P.bg });
+    }
+  }
+  if (F.late) g.text(N ? 1 : FR.x, H - (N ? 5 : 4), fit('다른 표 ' + ALTS.length + '장 · ↑↓ 로 하나 고르기 · a 로 접기', N ? W - 2 : 74), { fg: P.mu, bg: P.bg });
+  g.hline(0, H - 2, W, '─', { fg: P.rule, bg: P.bg });
+  keyline(g, 1, H - 1, { key: { fg: P.bg, bg: P.tx, b: 1 }, lab: { fg: P.mu, bg: P.bg } }, N ? 1 : 2);
+  if (!N) g.rtext(W - 1, H - 1, '30초마다 다시 찍음', { fg: P.faint, bg: P.bg });
+}
+const HELP_F = {
+  title: '승차권 안내',
+  lines: [['r', '남은 분 다시 찍기'], ['a', '지연 표 · 다른 표 보기'], ['↑ ↓', '표 한 장 앞으로'], ['?', '닫기'], ['q', '끝']],
+  quit: ['발권 끝', [['좋은 하루 되십시오'], ['q 한 번 더 · 목업은 Esc']]],
+  pal: { bg: '#1E2126', frame: PF.edge, title: PF.tx, text: PF.tx, key: PF.stamp, kind: 'light' },
+};
+
+/* ================================================================== *
+ * B 변형 공용: 1차 B의 띠(stripB) · 조각(miniStrip) · 빈 화면(emptyB) · 색(PB)을 그대로 빌려 쓴다.
+ * sceneB 자체는 고치지 않는다.
+ * ================================================================== */
+function noteB(v, F, D) {
+  if (F.late) return ['늦음 · ' + D.T1.min + '분 > 기준 ' + LIMIT + '분', PB.tx];
+  if (F.errKey) return ['키 없음 · .env 에 SEOUL_SUBWAY_KEY', PB.tx];
+  if (F.errQ) return ['오늘 1000/1000 다 씀 · 0시에 다시', PB.tx];
+  if (F.errNet) return ['연결 끊김 · 08:12:30 기준' + (v.still || (v.f >> 2) % 2 ? ' · 다시 붙는 중' : ''), PB.tx];
+  if (F.loading) return ['노선 펴는 중 · 첫 응답 기다림', PB.mu];
+  return null;
+}
+function headB(g, v, title) {
+  const P = PB, W = g.w, h = hdr(v);
+  g.fill(0, 0, W, 1, ' ', { bg: P.bg });
+  let x = g.text(1, 0, '출근', { fg: P.tx, bg: P.bg, b: 1 });
+  g.text(x, 0, ' · ' + title, { fg: P.mu, bg: P.bg });
+  g.rtext(W - 1, 0, (h.busy ? '갱신 중 · ' : '갱신 ') + h.clock + ' · 호출 ' + h.calls, { fg: h.busy ? P.tx : P.mu, bg: P.bg, b: h.busy });
+  g.hline(0, 1, W, '─', { fg: P.rule, bg: P.bg });
+}
+/* 1차 B의 늦음 갈림길(내 역에서 왼쪽으로 뻗는 세 갈래)을 그대로 */
+function branchesLeft(g, v, xMe, trunkTop, N) {
+  const P = PB, n = ALTS.length, grow = v.still ? 999 : v.af;
+  const tlen = Math.min(n * 2, grow);
+  for (let j = 0; j < tlen; j++) g.text(xMe, trunkTop + j, '┃', { fg: P.trunk, bg: P.bg });
+  ALTS.forEach((a, i) => {
+    const by = trunkTop + 1 + i * 2, on = i === v.sel % n;
+    const xEnd = 2, full = xMe - xEnd, len = clamp((grow - 2 - i * 3) * 7, 0, full);
+    if (len <= 0) return;
+    const ac = on ? a.color : mix(a.color, P.bg, 0.25);
+    g.text(xMe, by, i === n - 1 ? '┛' : '┫', { fg: P.trunk, bg: P.bg });
+    for (let k = 1; k <= len; k++) g.text(xMe - k, by, '━', { fg: ac, bg: P.bg });
+    if (len >= full) {
+      g.text(xEnd, by, '○', { fg: ac, bg: P.bg, b: 1 });
+      const lab = ' ' + (N ? a.pshort : a.place) + ' · ' + (N ? a.short : a.name) + ' · ' + a.min + '분 · 걸어서 ' + a.walk + '분 ';
+      g.text(xEnd + 3, by, lab, on ? { fg: P.bg, bg: a.color, b: 1 } : { fg: ac, bg: P.bg, b: 1 });
+    }
+    g.hit(0, by, xMe + 1, 1, { sel: i });
+  });
+}
+/* 1차 B 메모 줄과 같은 내용. step = 줄 간격 */
+function memoB(g, v, F, D, memoY, step) {
+  const P = PB, W = g.w, N = W < 100;
+  g.hline(1, memoY - 1, W - 2, '─', { fg: P.rule, bg: P.bg });
+  g.text(2, memoY - 1, ' 메모 ', { fg: P.mu, bg: P.bg });
+  const rows = [];
+  if (F.late) ALTS.forEach((a, i) => rows.push({ alt: a, i }));
+  else {
+    rows.push({ t: D.T1, color: P.line, ch: '━', main: LINE.short + '호선 · ' + (F.errKey ? '키 없음' : D.T1.min + '분 · ' + (D.T1.msg || D.T1.stops + '정거장 전')), side: F.errKey ? '' : LINE.bound + ' · ' + mmss(D.T1.sec), dep: D.T1.msg === '전역 출발', dead: F.errKey });
+    rows.push({ t: D.T2, color: P.line, ch: '━', main: LINE.short + '호선 · 다음 · ' + (F.errKey ? '-' : D.T2.msg), side: F.errKey ? '' : '초 없음 · 메시지만 옴', dead: F.errKey });
+    rows.push({ t: D.B1, color: P.bus, ch: '═', main: BUS.no + ' · ' + D.B1.min + '분 · ' + D.B1.stops + '정류장 전', side: BUS.short + ' · 지금 ' + STOPS_FULL[D.B1.pos], bus: 1 });
+    rows.push({ t: D.B2, color: P.bus, ch: '═', main: BUS.no + ' · 다음 · ' + D.B2.min + '분 · ' + D.B2.stops + '정류장 전', side: '', bus: 1 });
+  }
+  g.items = rows.length;
+  rows.forEach((r, i) => {
+    const y = memoY + i * step, on = i === v.sel % rows.length, bg = on ? P.sel : P.bg;
+    g.fill(1, y, W - 2, 1, ' ', { bg });
+    g.text(1, y, on ? '▸' : ' ', { fg: P.accent, bg, b: 1 });
+    if (F.loading) { g.text(3, y, '·····  ··· · ···', { fg: P.faint, bg }); return; }
+    if (r.alt) {
+      const a = r.alt;
+      g.text(3, y, '○', { fg: a.color, bg, b: 1 });
+      for (let k = 4; k < 11; k++) g.text(k, y, '━', { fg: a.color, bg });
+      g.text(11, y, i === ALTS.length - 1 ? '┛' : '┫', { fg: P.trunk, bg });
+      const xx = g.text(13, y, a.pshort + ' · ' + a.short + ' · ' + a.min + '분', { fg: P.tx, bg, b: 1 });
+      g.text(xx, y, ' · 걸어서 ' + a.walk + '분', { fg: P.mu, bg });
+      if (!N) g.rtext(W - 2, y, a.kind + ' · ' + a.stops + a.unit + ' 전 ', { fg: P.mu, bg });
+      g.hit(0, y, W, 1, { sel: i });
+      return;
+    }
+    if (r.dead) { for (let k = 0; k < 9; k++) g.text(3 + k, y, r.ch, { fg: P.faint, bg }); }
+    else miniStrip(g, 3, y, r.t.stops, r.dep, F.stale ? mix(r.color, P.bg, 0.45) : r.color, r.ch, bg, r.bus);
+    g.text(14, y, fit(r.main, N ? 44 : 50), { fg: F.stale && !r.bus ? P.mu : P.tx, bg, b: on || i === 0 });
+    if (!N && r.side) g.rtext(W - 2, y, (F.stale && !r.bus ? '08:12:30 기준 · ' : '') + r.side + ' ', { fg: P.mu, bg });
+    g.hit(0, y, W, 1, { sel: i });
+  });
+  return memoY + rows.length * step;
+}
+
+/* ================================================================== *
+ * 방향 B2 · 노선 띠 + 지난 갱신 자국
+ *   B 그대로에, 띠 아래로 30초마다 받은 열차 자리를 한 줄씩 쌓는다(맨 위가 지금, 아래로 갈수록 옛날).
+ *   열차가 오는 중이면 자국이 비스듬한 줄, 같은 칸에 서 있으면 세로 줄 = "늦어지는 중"이 그림으로 보인다.
+ *   늦음 → B의 갈림길 그대로(자국은 갈림길 아래로 내려간다).
+ * ================================================================== */
+/* 지어낸 지난 자리(옛날 → 지금 직전). 그 뒤로 snap(0 … tick)의 자리가 이어진다 */
+const HIST = {
+  normal: { T1: [0.75, 1, 1.25, 1.5, 2, 2.25, 2.5, 2.75], T2: [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] },
+  late: { T1: [-0.5, -0.25, 0, 0, 0, 0, 0, 0], T2: [] },
+};
+function trailOf(v, late, key) {
+  const H0 = HIST[late ? 'late' : 'normal'][key].slice();
+  const tick = v.D1 === v.D0 ? 0 : null;
+  // 지금까지 받은 snap: 0 … 현재. D1이 몇 번째 snap인지는 시각으로 안다
+  const k = ['08:12:30', '08:13:00', '08:13:30'].indexOf(v.D1.clock);
+  for (let i = 0; i <= k; i++) { const p = snap(i, late)[key].pos; if (p != null) H0.push(p); }
+  return H0.reverse();     // 맨 앞 = 지금
+}
+function sceneB2(g, v) {
+  const W = g.w, H = g.h, N = W < 100, P = PB, F = flags(v), D = v.D1, D0 = v.D0, rf = v.rf;
+  g.fill(0, 0, W, H, ' ', { bg: P.bg });
+  headB(g, v, '내 길 · 지난 자국');
+  if (F.empty) return emptyB(g, v);
+  const idx = N ? (F.late ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6]) : [0, 1, 2, 3, 4, 5, 6, 7];
+  const geo = N ? { x0: 4, dx: 10 } : { x0: 6, dx: 15 };
+  const X = p => Math.round(geo.x0 + geo.dx * (p - idx[0]));
+  const xMe = X(ME), y1 = 5;
+  let x = g.text(1, 2, '━━', { fg: F.errKey ? P.faint : P.line, bg: P.bg });
+  x = g.text(x + 1, 2, LINE.name, { fg: P.tx, bg: P.bg, b: 1 });
+  g.text(x, 2, ' · ' + LINE.dir, { fg: P.mu, bg: P.bg });
+  const note = noteB(v, F, D);
+  if (note) g.rtext(W - 2, 2, note[0], { fg: note[1], bg: P.bg, b: 1 });
+  const T = [];
+  if (!F.loading && !F.errKey) {
+    const cap1 = F.late ? D.T1.min + '분 · ' + D.T1.stops + '정거장 전 · 늦음' : F.stale ? '3분이었음 · 08:12:30' : D.T1.min + '분 · ' + (D.T1.msg || D.T1.stops + '정거장 전');
+    T.push({ pos: D.T1.pos, from: D0.T1.pos, cap: cap1, bold: 1 });
+    if (!F.late) T.push({ pos: D.T2.pos, from: D0.T2.pos });
+  }
+  stripB(g, { y: y1, idx, x0: geo.x0, dx: geo.dx, me: ME, names: STATIONS, color: P.line, ch: '━', trains: T,
+    broken: F.late ? [D.T1.pos, ME] : null, grey: F.errKey, dimAll: F.stale, rf, still: v.still,
+    drawTo: F.loading ? (v.still ? W : ((v.af * 5) % (W + 40))) : null, cutAfter: F.errNet ? xMe + 6 : null });
+  if (F.late) branchesLeft(g, v, xMe, y1 + 2, N);
+
+  /* 자국 판 */
+  const hy0 = F.late ? 14 : 8, K = F.late ? (N ? 5 : 6) : (N ? 7 : 9);
+  g.text(1, hy0 - 1, fit(N ? '지난 자국 · 위가 지금' : '지난 자국 · 08시 분:초 · 30초마다 한 줄 · 맨 위가 지금', N ? 30 : 60), { fg: P.mu, bg: P.bg });
+  const t1 = F.loading || F.errKey ? [] : trailOf(v, F.late, 'T1'), t2 = F.loading || F.errKey || F.late ? [] : trailOf(v, false, 'T2');
+  const fresh = rf < 8 && !v.still;
+  for (let r = 0; r < K; r++) {
+    const y = hy0 + r;
+    for (const i of idx) g.text(X(i), y, i === ME ? '┊' : '╎', { fg: i === ME ? mix(P.accent, P.bg, 0.6) : P.rule, bg: P.bg });
+    const sec = clockSec(F.stale || v.state === 'error' ? '08:12:30' : D.clock) - r * 30;
+    const lab = hhmm(sec * 1).slice(0, 5);
+    if (!N) g.text(0, y, String(Math.floor(sec / 60) % 60).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'), { fg: r === 0 ? P.mu : P.faint, bg: P.bg });
+    if (F.loading) continue;
+    const age = r / K;
+    const mark = (p, col, ch) => {
+      if (p == null || p < idx[0] - 0.01) return;
+      const xx = X(p);
+      const c = r === 0 && fresh ? mix('#FFFFFF', col, rf / 8) : mix(col, P.bg, 0.15 + age * 0.6);
+      g.text(xx, y, ch, { fg: F.stale ? mix(col, P.bg, 0.5) : c, bg: P.bg, b: r === 0 });
+    };
+    if (t2[r] != null) mark(t2[r], mix(P.line, P.bg, 0.35), '●');
+    if (t1[r] != null) mark(t1[r], P.line, '●');
+  }
+  if (N) { g.rtext(W - 1, hy0, '지금', { fg: P.mu, bg: P.bg }); g.rtext(W - 1, hy0 + K - 1, -(K - 1) / 2 + '분', { fg: P.faint, bg: P.bg }); }
+  // 같은 칸에 오래 있으면: 세로로 선 자국 옆에 메모
+  if (t1.length) {
+    let run = 1; while (run < Math.min(K, t1.length) && t1[run] === t1[0]) run++;
+    let x1 = X(t1[0]) + 2;
+    if (run >= 3) g.text(x1, hy0 + 1, fit('같은 칸 ' + (run / 2) + '분째 · 늦어지는 중', W - x1 - 1), { fg: P.tx, bg: P.bg, b: 1 });
+    else if (!F.late && !F.stale) g.text(Math.min(X(t1[0]) + 2, W - 20), hy0 + 2, '↖ 비스듬 = 오는 중', { fg: P.mu, bg: P.bg });
+  }
+  if (F.errKey) g.text(xMe + 3, hy0 + 1, '키 없으면 자국도 없음', { fg: P.mu, bg: P.bg });
+  if (F.stale) g.text(3, hy0 + K, fit('08:12:30 에서 자국이 멈춤 · 그 뒤로 못 받음', W - 6), { fg: P.mu, bg: P.bg });
+
+  /* 버스 띠 */
+  const busY = hy0 + K + 2;
+  x = g.text(1, busY, '══', { fg: P.bus, bg: P.bg });
+  x = g.text(x + 1, busY, BUS.name, { fg: P.tx, bg: P.bg, b: 1 });
+  g.text(x, busY, ' · ' + BUS.stop + '까지', { fg: P.mu, bg: P.bg });
+  const bidx = N ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5], bgeo = N ? { x0: 4, dx: 12 } : { x0: 10, dx: 19 };
+  const BT = F.loading ? [] : [{ pos: D.B1.pos, from: D0.B1.pos, cap: F.errNet ? '5분이었음' : D.B1.min + '분 · ' + D.B1.stops + '정류장 전 · 다음 ' + D.B2.min + '분', bold: 1 }];
+  stripB(g, { y: busY + 3, idx: bidx, x0: bgeo.x0, dx: bgeo.dx, me: BME, names: STOPS, color: P.bus, ch: '═', trains: BT, rf, still: v.still,
+    dimAll: F.errNet, drawTo: F.loading ? (v.still ? W : ((v.af * 5 - 20) % (W + 40))) : null,
+    cutAfter: F.errNet ? Math.round(bgeo.x0 + bgeo.dx * (BME - bidx[0])) + 6 : null });
+
+  /* 메모 */
+  const memoY = busY + 6;
+  const end = memoB(g, v, F, D, memoY, 1);
+  const hint = F.late ? '갈림길 ' + ALTS.length + '개 · ↑↓ · a 로 접기' : '늦으면 ◉ 에서 갈림길 · a';
+  if (end + 1 < H - 2) g.text(3, end + 1, fit(hint, W - 4), { fg: P.mu, bg: P.bg });
+  keysAt(g, P, N);
+  if (!N) g.rtext(W - 1, H - 1, '30초마다 한 줄', { fg: P.faint, bg: P.bg });
+}
+
+/* ================================================================== *
+ * 방향 B3 · 세로 노선 띠
+ *   띠를 세로로 세운다. 위가 지나온 역, 아래가 내 역 쪽. 역 이름은 선 왼쪽에 다 들어간다(좁은 창에서도 안 잘림).
+ *   열차 ▼ 가 위에서 아래로 미끄러진다. 늦음 → 내 역에서 오른쪽으로 갈림길이 뻗는다.
+ *   넓은 창은 지하철 · 버스 세로 띠 둘을 나란히 둔다.
+ * ================================================================== */
+/* 세로 띠 하나. o = { x, y0, dy, idx, me, names, color, ch, trains[{pos, from, cap, item}], broken, grey, dim, drawTo(그린 끝 y) } */
+function vstrip(g, v, o) {
+  const P = PB, first = o.idx[0], last = o.idx[o.idx.length - 1];
+  const Y = p => Math.round(o.y0 + o.dy * (p - first));
+  let col = o.grey ? P.faint : o.color; if (o.dim) col = mix(col, P.bg, 0.45);
+  const dash = mix(o.color, P.bg, 0.55);
+  const yTop = o.y0 - 1, yBot = Y(last) + 2;
+  for (let y = yTop; y <= yBot; y++) {
+    if (o.drawTo != null && y > o.drawTo) break;
+    let ch = o.ch, c = col;
+    if (o.broken && y > Y(o.broken[0]) && y < Y(o.broken[1])) { ch = '╎'; c = dash; }
+    if (o.cutAfter != null && y > o.cutAfter) { ch = '╎'; c = P.faint; }
+    g.text(o.x, y, ch, { fg: c, bg: P.bg });
+  }
+  if (o.drawTo == null) g.text(o.x, yBot + 1, '▾', { fg: col, bg: P.bg });
+  o.idx.forEach(i => {
+    const y = Y(i); if (o.drawTo != null && y > o.drawTo) return;
+    const me = i === o.me, nm = o.names[i];
+    g.text(o.x, y, me ? '◉' : '○', { fg: me ? P.accent : col, bg: P.bg, b: me });
+    if (me) { g.rtext(o.x - 1, y, ' ' + nm + ' ', { fg: P.bg, bg: P.accent, b: 1 }); g.rtext(o.x - 2 - tw(nm) - 2, y, '▸', { fg: P.accent, bg: P.bg }); }
+    else g.rtext(o.x - 2, y, nm, { fg: o.grey ? P.faint : P.mu, bg: P.bg });
+  });
+  for (const t of o.trains || []) {
+    const on = t.item != null && t.item === o.sel;
+    const capSt = { fg: t.bold ? P.tx : P.mu, bg: on ? P.sel : P.bg, b: t.bold || on };
+    if (t.pos == null || t.pos < first) {
+      const s = '▴ ' + t.cap, cy = o.y0 - 1;
+      if (on) g.fill(o.x + 2, cy, Math.min(o.capW, tw(s) + 2), 1, ' ', { bg: P.sel });
+      g.text(o.x + 3, cy, fit(s, o.capW - 1), capSt);
+      if (t.item != null) g.hit(o.x, cy, o.capW + 2, 1, { sel: t.item });
+      continue;
+    }
+    let p = t.pos;
+    const moving = t.from != null && t.from !== t.pos && o.rf < 9 && !v.still;
+    if (moving) p = t.from + (t.pos - t.from) * ease(o.rf / 8);
+    const y = Y(p);
+    if (t.from != null && t.from !== t.pos && o.rf < 14 && !v.still && t.from >= first) {
+      const glow = mix(o.color, '#FFFFFF', 0.55 * (1 - clamp((o.rf - 6) / 8, 0, 1)));
+      for (let k = Y(t.from); k < y; k++) { const c = g.at(o.x, k); if (c && c.ch === o.ch) g.text(o.x, k, o.ch, { fg: glow, bg: P.bg }); }
+    }
+    g.text(o.x, y, '▼', { fg: o.grey ? P.faint : P.train, bg: P.bg, b: 1 });
+    if (t.cap) {
+      if (on) g.fill(o.x + 2, y, o.capW, 1, ' ', { bg: P.sel });
+      g.text(o.x + 2, y, '◂', { fg: o.dim ? P.mu : o.color, bg: on ? P.sel : P.bg });
+      g.text(o.x + 4, y, fit(t.cap, o.capW - 3), capSt);
+      if (t.item != null) g.hit(o.x, y, o.capW + 2, 1, { sel: t.item });
+    }
+  }
+  return Y;
+}
+function sceneB3(g, v) {
+  const W = g.w, H = g.h, N = W < 100, P = PB, F = flags(v), D = v.D1, D0 = v.D0, rf = v.rf;
+  g.fill(0, 0, W, H, ' ', { bg: P.bg });
+  headB(g, v, '내 길 · 세로');
+  if (F.empty) return emptyB(g, v);
+  const note = noteB(v, F, D);
+  const items = F.late ? ALTS.length : (F.loading ? 0 : (F.errKey ? 2 : 4));
+  g.items = items;
+  const sel = items ? v.sel % items : 0;
+  /* 지하철 띠 */
+  const LX = N ? 16 : 28;
+  const idx = N ? (F.late ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6]) : [0, 1, 2, 3, 4, 5, 6];
+  let x = g.text(2, 2, '┃', { fg: F.errKey ? P.faint : P.line, bg: P.bg, b: 1 });
+  x = g.text(x + 1, 2, LINE.name, { fg: P.tx, bg: P.bg, b: 1 });
+  g.text(x, 2, ' · ' + LINE.dir, { fg: P.mu, bg: P.bg });
+  if (note) { if (N) g.text(2, 3, fit(note[0], W - 4), { fg: note[1], bg: P.bg, b: 1 }); else g.text(36, 2, fit(note[0], 40), { fg: note[1], bg: P.bg, b: 1 }); }
+  const T = [];
+  if (!F.loading && !F.errKey) {
+    const cap1 = TRAIN_NO[0] + ' · ' + (F.late ? D.T1.min + '분 · ' + D.T1.stops + '정거장 전 · 늦음' : F.stale ? '3분이었음 · 08:12:30' : D.T1.min + '분 · ' + (D.T1.msg || D.T1.stops + '정거장 전'));
+    T.push({ pos: D.T1.pos, from: D0.T1.pos, cap: cap1, bold: 1, item: F.late ? null : 0 });
+    if (!F.late) T.push({ pos: D.T2.pos, from: D0.T2.pos, cap: '다음 · ' + D.T2.msg, item: 1, row: 0 });
+  }
+  const y0 = N ? 5 : 4, dy = 4;
+  const Y = vstrip(g, v, { x: LX, y0, dy, idx, me: ME, names: STATIONS, color: P.line, ch: '┃', trains: T, sel: F.late ? -1 : sel, capW: N ? W - LX - 4 : 40,
+    broken: F.late ? [D.T1.pos, ME] : null, grey: F.errKey, dim: F.stale, rf, drawTo: F.loading ? (v.still ? null : (y0 + (v.af % 40))) : null,
+    cutAfter: F.errNet ? y0 + dy * (ME - idx[0]) + 2 : null });
+  const yMe = Y(ME);
+  /* 늦음: 내 역에서 오른쪽으로 갈림길 */
+  if (F.late) {
+    const grow = v.still ? 999 : v.af, tx = LX + 4, n = ALTS.length;
+    for (let k = 1; k < 4 && k <= grow; k++) g.text(LX + k, yMe, '━', { fg: P.trunk, bg: P.bg });
+    if (grow >= 4) {
+      g.text(tx, yMe, '┳', { fg: P.trunk, bg: P.bg });
+      for (let j = 1; j < (n - 1) * 2 && j <= grow - 4; j++) g.text(tx, yMe + j, '┃', { fg: P.trunk, bg: P.bg });
+    }
+    ALTS.forEach((a, i) => {
+      const by = yMe + i * 2, on = i === sel;
+      const full = N ? 6 : 8, len = clamp((grow - 4 - i * 3) * 3, 0, full);
+      if (len <= 0) return;
+      const ac = on ? a.color : mix(a.color, P.bg, 0.25);
+      if (i > 0) g.text(tx, by, i === n - 1 ? '┗' : '┣', { fg: P.trunk, bg: P.bg });
+      for (let k = 1; k <= len; k++) g.text(tx + k, by, '━', { fg: ac, bg: P.bg });
+      if (len >= full) {
+        const ex = tx + full + 1;
+        g.text(ex, by, '○', { fg: ac, bg: P.bg, b: 1 });
+        const lab = ' ' + (N ? a.pshort : a.place) + ' · ' + (N ? a.short : a.name) + ' · ' + a.min + '분 · 걸어서 ' + a.walk + '분 ';
+        const lim = N ? W - ex - 3 : 84 - ex;
+        g.text(ex + 2, by, tw(lab) > lim ? fit(lab, lim) : lab, on ? { fg: P.bg, bg: a.color, b: 1 } : { fg: ac, bg: P.bg, b: 1 });
+      }
+      g.hit(LX, by, W - LX, 1, { sel: i });
+    });
+  }
+  /* 버스 */
+  const bItem0 = F.errKey ? 0 : 2;
+  if (!N) {
+    const BXc = 92;
+    x = g.text(70, 2, '║', { fg: P.bus, bg: P.bg, b: 1 });
+    x = g.text(x + 1, 2, BUS.name, { fg: P.tx, bg: P.bg, b: 1 });
+    g.text(x, 2, ' · ' + BUS.stop + '까지', { fg: P.mu, bg: P.bg });
+    const BT = F.loading ? [] : [
+      { pos: D.B1.pos, from: D0.B1.pos, cap: '701 · ' + (F.errNet ? '5분이었음' : D.B1.min + '분 · ' + D.B1.stops + '정류장 전'), bold: 1, item: F.late ? null : bItem0 },
+      { pos: null, cap: '다음 · ' + D.B2.min + '분 · ' + D.B2.stops + '정류장 전', item: F.late ? null : bItem0 + 1 },
+    ];
+    vstrip(g, v, { x: BXc, y0: 5, dy: 5, idx: [0, 1, 2, 3, 4, 5], me: BME, names: STOPS, color: P.bus, ch: '║', trains: BT, sel: F.late ? -1 : sel, capW: 24,
+      dim: F.errNet, rf, drawTo: F.loading ? (v.still ? null : (5 + ((v.af - 6) % 40))) : null, cutAfter: F.errNet ? 5 + 5 * BME + 2 : null });
+  } else {
+    const by = 30;
+    const rows = [[D.B1, '701 · ' + (F.errNet ? '5분이었음' : D.B1.min + '분 · ' + D.B1.stops + '정류장 전 · ' + BUS.short)], [D.B2, '701 다음 · ' + D.B2.min + '분 · ' + D.B2.stops + '정류장 전']];
+    rows.forEach(([b, s], j) => {
+      const y = by + j, it = bItem0 + j, on = !F.late && it === sel, bg = on ? P.sel : P.bg;
+      g.fill(1, y, W - 2, 1, ' ', { bg });
+      if (F.loading) { g.text(3, y, '·····  ··· · ···', { fg: P.faint, bg }); return; }
+      miniStrip(g, 3, y, b.stops, false, F.errNet ? mix(P.bus, P.bg, 0.45) : P.bus, '═', bg, 1);
+      g.text(14, y, fit(s, W - 16), { fg: P.tx, bg, b: j === 0 || on });
+      if (!F.late) g.hit(0, y, W, 1, { sel: it });
+    });
+  }
+  const hint = F.late ? '갈림길 ' + ALTS.length + '개 · ↑↓ · a 로 접기' : F.errKey ? '버스 키는 따로라 버스는 계속 옴' : '늦으면 ◉ 에서 오른쪽으로 갈림길 · a';
+  g.text(2, H - 3, fit(hint, W - 4), { fg: P.mu, bg: P.bg });
+  keysAt(g, P, N);
+  if (!N) g.rtext(W - 1, H - 1, '30초마다 자동', { fg: P.faint, bg: P.bg });
+}
+
+/* ================================================================== *
+ * 방향 M · 섞음 (B 띠 + 큰 분 + C 기록)
+ *   맨 위: 지금 탈 것 하나의 남은 분을 크게(3 × 5 점 글꼴, 꺼진 칸 없음 → 절반 크기에서도 읽힘).
+ *   가운데: B의 노선 띠 · 갈림길 그대로. 아래: C처럼 지난 갱신 기록을 흐리게(맨 위가 최신).
+ *   색 · 말투는 B 하나로 맞춘다: 어두운 바탕 · 노선 실제 색 · 포인트 분홍(내 역 · 고른 것)만. 짧은 메모체.
+ * ================================================================== */
+const LOG_PRE = {
+  normal: [['08:12:00', 4, '4정거장 전', 6], ['08:11:30', 4, '4정거장 전', 7], ['08:11:00', 5, '5정거장 전', 7], ['08:10:30', 5, '5정거장 전', 8],
+    ['08:10:00', 6, '5정거장 전', 8], ['08:09:30', 6, '6정거장 전', 9], ['08:09:00', 7, '6정거장 전', 9], ['08:08:30', 7, '7정거장 전', 10]],
+  late: [['08:12:00', 15, '같은 칸 · 서 있음', 6], ['08:11:30', 15, '같은 칸 · 서 있음', 7], ['08:11:00', 16, '6정거장 전', 7], ['08:10:30', 16, '6정거장 전', 8],
+    ['08:10:00', 16, '6정거장 전', 8], ['08:09:30', 17, '7정거장 전', 9]],
+};
+function bigOf(v, F, D, sel, which) {
+  if (F.loading) return { s: '--', lab: '첫 응답 기다리는 중', sub: '' };
+  if (F.late) { const a = ALTS[sel]; return { s: String(a.min), lab: a.name + ' · ' + a.place, sub: '걸어서 ' + a.walk + '분 · ' + a.stops + a.unit + ' 전', color: a.color }; }
+  const it = which[sel];
+  if (it === 'T1') {
+    if (F.errKey) return { s: '--', lab: LINE.name + ' · ' + LINE.bound, sub: '키 없음 · 분을 모름' };
+    if (F.stale) return { s: '3', lab: LINE.name + ' · ' + LINE.bound, sub: '08:12:30 기준 · 지금은 모름', old: 1 };
+    return { s: String(D.T1.min), lab: LINE.name + ' · ' + LINE.bound + ' · ' + TRAIN_NO[0], sub: (D.T1.msg || D.T1.stops + '정거장 전') + ' · ' + mmss(D.T1.sec), color: PB.line };
+  }
+  if (it === 'B1') return { s: String(D.B1.min), lab: BUS.name + ' · ' + BUS.stop, sub: D.B1.stops + '정류장 전 · 지금 ' + STOPS_FULL[D.B1.pos], color: PB.bus, old: F.errNet };
+  return { s: String(D.B2.min), lab: BUS.name + ' · 다음 차', sub: D.B2.stops + '정류장 전', color: PB.bus, old: F.errNet };
+}
+function sceneM(g, v) {
+  const W = g.w, H = g.h, N = W < 100, P = PB, F = flags(v), D = v.D1, D0 = v.D0, rf = v.rf;
+  g.fill(0, 0, W, H, ' ', { bg: P.bg });
+  headB(g, v, '하나만 크게');
+  if (F.empty) return emptyB(g, v);
+  const which = F.errKey ? ['T1', 'B1', 'B2'] : ['T1', 'B1', 'B2'];
+  const items = F.loading ? 0 : F.late ? ALTS.length : which.length;
+  g.items = items;
+  const sel = items ? v.sel % items : 0;
+
+  /* 큰 분 */
+  const B = bigOf(v, F, D, sel, which);
+  const B0 = F.late || F.loading ? B : bigOf({ ...v, D1: D0 }, F, D0, sel, which);
+  const bigSt = { fg: B.old ? P.mu : F.loading ? P.faint : P.tx, bg: P.bg };
+  const bx = N ? 2 : 3, by = 3;
+  let ex;
+  const k = v.still ? 9 : Math.floor(rf / 2);
+  const rolling = !F.late && !v.still && rf < 12 && v.selAt !== v.af && B0.s !== B.s;
+  if (F.loading && !v.still && (v.af >> 2) % 2) ex = bx + bigW(B.s);
+  else ex = rolling ? bigRoll(g, bx, by, B0.s, B.s, k, bigSt) : bigNum(g, bx, by, B.s, bigSt);
+  g.text(ex + 2, by + 4, '분', { fg: P.tx, bg: P.bg, b: 1 });
+  const tx = Math.max(ex + 6, N ? 20 : 22);
+  if (B.color) g.text(tx, by, '━━', { fg: B.color, bg: P.bg });
+  g.text(tx + (B.color ? 3 : 0), by, fit(B.lab, W - tx - 4), { fg: P.tx, bg: P.bg, b: 1 });
+  g.text(tx, by + 1, fit(B.sub, W - tx - 2), { fg: P.mu, bg: P.bg });
+  let memo = '';
+  if (F.late) memo = LINE.short + '호선 ' + D.T1.min + '분 · 기준 ' + LIMIT + '분 넘음 → 다른 길';
+  else if (F.errKey) memo = '키 없음 · .env 에 SEOUL_SUBWAY_KEY';
+  else if (F.errQ) memo = '오늘 1000/1000 다 씀 · 0시에 다시';
+  else if (F.errNet) memo = '연결 끊김' + (v.still || (v.f >> 2) % 2 ? ' · 다시 붙는 중' : '');
+  else if (!F.loading && which[sel] === 'T1') memo = D.T1.min <= 1 ? '지금 나가도 늦음 · 다음 차' : '지금 나가면 됨';
+  if (memo) g.text(tx, by + 3, fit(memo, W - tx - 2), { fg: F.late || F.errKey || F.errQ || F.errNet ? P.accent : P.tx, bg: P.bg, b: 1 });
+
+  /* 고를 것 한 줄 */
+  const ty = 9;
+  let x = 2;
+  if (!F.loading) {
+    const tabs = F.late ? ALTS.map(a => (N ? a.pshort : a.place) + ' ' + a.min + '분')
+      : [LINE.short + '호선 ' + (F.errKey ? '--' : (F.stale ? 3 : D.T1.min)) + '분', BUS.no + ' ' + D.B1.min + '분', BUS.no + ' 다음 ' + D.B2.min + '분'];
+    tabs.forEach((t, i) => {
+      const on = i === sel, s = ' ' + t + ' ';
+      if (x + tw(s) > W - 2) return;
+      g.text(x, ty, s, on ? { fg: P.bg, bg: P.accent, b: 1 } : { fg: P.mu, bg: P.bg });
+      g.hit(x, ty, tw(s), 1, { sel: i });
+      x += tw(s) + 2;
+    });
+    if (!N) g.rtext(W - 2, ty, '↑↓ 로 바꾸기', { fg: P.faint, bg: P.bg });
+  }
+
+  /* B 띠 */
+  const idx = N ? (F.late ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6]) : [0, 1, 2, 3, 4, 5, 6, 7];
+  const geo = N ? { x0: 4, dx: 10 } : { x0: 6, dx: 15 };
+  const xMe = Math.round(geo.x0 + geo.dx * (ME - idx[0])), y1 = 13;
+  const T = [];
+  if (!F.loading && !F.errKey) {
+    T.push({ pos: D.T1.pos, from: D0.T1.pos, cap: F.late ? D.T1.stops + '정거장 전 · 늦음' : F.stale ? '08:12:30 자리' : (D.T1.msg || D.T1.stops + '정거장 전'), bold: 1 });
+    if (!F.late) T.push({ pos: D.T2.pos, from: D0.T2.pos });
+  }
+  stripB(g, { y: y1, idx, x0: geo.x0, dx: geo.dx, me: ME, names: STATIONS, color: P.line, ch: '━', trains: T,
+    broken: F.late ? [D.T1.pos, ME] : null, grey: F.errKey, dimAll: F.stale, rf, still: v.still,
+    drawTo: F.loading ? (v.still ? W : ((v.af * 5) % (W + 40))) : null, cutAfter: F.errNet ? xMe + 6 : null });
+  if (F.late) branchesLeft(g, v, xMe, y1 + 2, N);
+
+  /* 버스 띠 */
+  const busY = F.late ? 22 : 16;
+  x = g.text(1, busY, '══', { fg: P.bus, bg: P.bg });
+  x = g.text(x + 1, busY, BUS.name, { fg: P.tx, bg: P.bg, b: 1 });
+  g.text(x, busY, ' · ' + BUS.stop + '까지', { fg: P.mu, bg: P.bg });
+  const bidx = N ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5], bgeo = N ? { x0: 4, dx: 12 } : { x0: 10, dx: 19 };
+  const BT = F.loading ? [] : [{ pos: D.B1.pos, from: D0.B1.pos, cap: F.errNet ? '5분이었음' : D.B1.stops + '정류장 전', bold: 1 }];
+  stripB(g, { y: busY + 3, idx: bidx, x0: bgeo.x0, dx: bgeo.dx, me: BME, names: STOPS, color: P.bus, ch: '═', trains: BT, rf, still: v.still,
+    dimAll: F.errNet, drawTo: F.loading ? (v.still ? W : ((v.af * 5 - 20) % (W + 40))) : null,
+    cutAfter: F.errNet ? Math.round(bgeo.x0 + bgeo.dx * (BME - bidx[0])) + 6 : null });
+
+  /* 기록 (C처럼, 흐리게, 맨 위가 최신) */
+  const ly = busY + 6, lend = H - 3;
+  g.hline(1, ly - 1, W - 2, '─', { fg: P.rule, bg: P.bg });
+  g.text(2, ly - 1, ' 기록 · 맨 위가 최신 ', { fg: P.mu, bg: P.bg });
+  if (F.loading) { g.text(3, ly, '아직 없음', { fg: P.faint, bg: P.bg }); }
+  else {
+    const kk = ['08:12:30', '08:13:00', '08:13:30'].indexOf(D.clock);
+    const rows = [];
+    for (let i = 0; i <= Math.max(0, kk); i++) { const s = snap(i, F.late); rows.push([s.clock, s.T1.min, s.T1.msg || (F.late && s.T1.pos <= 0.5 ? '같은 칸 · 서 있음' : s.T1.stops + '정거장 전'), s.B1.min]); }
+    rows.reverse();
+    const all = [];
+    if (F.errQ) all.push(['--:--:--', null, '호출 1000/1000 · 받지 않음', null, 1]);
+    if (F.errNet) all.push(['08:13:00', null, '응답 없음 · 다시 시도', null, 1]);
+    if (F.errKey) all.push(['--:--:--', null, '지하철 키 없음 · 버스만 받음', null, 1]);
+    all.push(...rows, ...LOG_PRE[F.late ? 'late' : 'normal']);
+    for (let i = 0; i < all.length && ly + i <= lend; i++) {
+      const [c, m, s, b, bad] = all[i], y = ly + i;
+      const age = i / Math.max(1, lend - ly), fresh = i === 0 && rf < 8 && !v.still;
+      const fg = bad ? P.accent : fresh ? P.tx : mix(P.mu, P.bg, 0.15 + age * 0.55);
+      let xx = g.text(3, y, c, { fg, bg: P.bg });
+      if (m == null) { g.text(xx + 2, y, fit(s, W - xx - 4), { fg, bg: P.bg }); continue; }
+      xx = g.text(xx + 2, y, LINE.short + '호선 ' + (F.errKey ? '--' : String(m).padStart(2) + '분'), { fg, bg: P.bg });
+      xx = g.text(xx + 1, y, fit('· ' + s, N ? 20 : 24), { fg, bg: P.bg });
+      if (!N) g.text(46, y, '701 ' + String(b).padStart(2) + '분', { fg, bg: P.bg });
+      else g.rtext(W - 2, y, '701 ' + b + '분', { fg, bg: P.bg });
+      if (!N && F.late && m > LIMIT) g.text(60, y, '기준 넘음', { fg: mix(P.accent, P.bg, 0.2 + age * 0.5), bg: P.bg });
+    }
+  }
+  keysAt(g, P, N);
+  if (!N) g.rtext(W - 1, H - 1, '30초마다 자동', { fg: P.faint, bg: P.bg });
+}
+
+/* B 변형 셋의 도움말: B 메모 말투 그대로 */
+const HELP_B2 = { title: '키 · 메모', lines: [['r', '지금 다시 · 자국 한 줄 더'], ['a', '갈림길 펴기 · 접기'], ['↑ ↓', '줄 짚기'], ['?', '이 메모 닫기'], ['q', '끝']], quit: HELP_B.quit, pal: HELP_B.pal };
+const HELP_B3 = { title: '키 · 메모', lines: [['r', '지금 다시 · 30초마다 자동'], ['a', '갈림길 펴기 · 접기'], ['↑ ↓', '열차 · 갈림길 짚기'], ['?', '이 메모 닫기'], ['q', '끝']], quit: HELP_B.quit, pal: HELP_B.pal };
+const HELP_M = { title: '키 · 메모', lines: [['r', '지금 다시 · 큰 분 넘어감'], ['a', '갈림길 펴기 · 접기'], ['↑ ↓', '크게 볼 것 바꾸기'], ['?', '이 메모 닫기'], ['q', '끝']], quit: HELP_B.quit, pal: HELP_B.pal };
+
+/* ================================================================== *
  * 5. 재생기 — 초당 8프레임. brick으로 치면 타이머 이벤트 하나 = 프레임 하나.
- *    URL 인자: ?dir=A|B|C &state=normal|refresh|late|loading|empty|error &err=key|quota|net
+ *    URL 인자: ?dir=A|B|C|D|E|F|B2|B3|M &state=normal|refresh|late|loading|empty|error &err=key|quota|net
+ *             &paper=light|dark(D 종이 판) &set=1|2|all(Directions만 · 1 = A · B · C, 2 = 2차 여섯, 기본 2)
  *             &still=1(움직임 없이 마지막 프레임) &bare=1(위 도구 줄 숨김)
  * ================================================================== */
 const DIRS = {
   A: { scene: sceneA, help: HELP_A, name: '승강장 전광판', bg: PA.bg, fg: PA.tx, gist: '앰버 LED 도트 · 남은 분이 크게 · 안내 방송체' },
   B: { scene: sceneB, help: HELP_B, name: '노선 띠', bg: PB.bg, fg: PB.tx, gist: '내 길만 오려 낸 노선 · ▶가 미끄러짐 · 메모체' },
   C: { scene: sceneC, help: HELP_C, name: '관제실', bg: PC.bg, fg: PC.tx, gist: '형광 초록 선로도 · 구간 램프 · 관제 무전체' },
+  /* 2차 (BRIEF2) — bg · fg · help는 paper에 따라 달라질 수 있어서 함수도 받는다 */
+  D: { scene: sceneD, help: helpD, name: '종이 시각표', bg: q => PD[q === 'dark' ? 'dark' : 'light'].bg, fg: q => PD[q === 'dark' ? 'dark' : 'light'].tx, gist: '역 벽 인쇄 시각표 · 형광펜이 칸을 칠하며 옮겨 감 · 시각표 머리글체', set: 2 },
+  E: { scene: sceneE, help: HELP_E, name: '동네 지도', bg: PE.bg, fg: PE.tx, gist: '위에서 본 동네 · 300m 원이 퍼짐 · 길 안내체', set: 2 },
+  F: { scene: sceneF, help: HELP_F, name: '승차권', bg: PF.bg, fg: PF.tx, gist: '한 번 탈 것 = 표 한 장 · 다시 찍고 구멍 뚫림 · 승차권 인쇄체', set: 2 },
+  B2: { scene: sceneB2, help: HELP_B2, name: '노선 띠 + 자국', bg: PB.bg, fg: PB.tx, gist: 'B 아래 30초마다 한 줄 · 비스듬 = 오는 중, 세로 = 서 있음 · 메모체', set: 2 },
+  B3: { scene: sceneB3, help: HELP_B3, name: '세로 노선 띠', bg: PB.bg, fg: PB.tx, gist: 'B를 세로로 세움 · ▼가 내려옴 · 갈림길은 오른쪽 · 메모체', set: 2 },
+  M: { scene: sceneM, help: HELP_M, name: '섞음', bg: PB.bg, fg: PB.tx, gist: '큰 분 하나 + B 띠 · 갈림길 + 흐린 기록 · B 색 · 메모체', set: 2 },
 };
+const SETS = { '1': ['A', 'B', 'C'], '2': ['D', 'E', 'F', 'B2', 'B3', 'M'], all: ['A', 'B', 'C', 'D', 'E', 'F', 'B2', 'B3', 'M'] };
+const SET_KO = { '1': '1차 A · B · C', '2': '2차 여섯', all: '모두 아홉' };
+const val = (x, a) => typeof x === 'function' ? x(a) : x;
 const STATES = ['normal', 'refresh', 'late', 'loading', 'empty', 'error'];
 const STATE_KO = { normal: '보통', refresh: '새로고침', late: '늦음', loading: '불러오는 중', empty: '빈 화면', error: '오류' };
 const ERRS = ['key', 'quota', 'net'];
 const ERR_KO = { key: '키 없음', quota: '한도 다 씀', net: '연결 끊김' };
 const FPS = 8, CYCLE = 48, RF_AT = 16;
 
-function newCtx(dir, state, err) {
-  return { dir, base: state, err, alt: state === 'late', sel: 0, help: false, quit: false, tick: 0, prevTick: 0, rfStart: -9999, f0: 0, userSel: false, selAt: 0, prevSel: null, items: 0 };
+function newCtx(dir, state, err, paper) {
+  return { dir, paper: paper || 'light', base: state, err, alt: state === 'late', sel: 0, help: false, quit: false, tick: 0, prevTick: 0, rfStart: -9999, f0: 0, userSel: false, selAt: 0, prevSel: null, items: 0 };
 }
 /* 상태 → 장면에 넘길 값 */
 function viewOf(ctx, f, still) {
@@ -1380,15 +2506,16 @@ function viewOf(ctx, f, still) {
     if (still) { D1 = snap(1, late); }
   }
   if (still) rf = 9999;
-  return { state, err: ctx.err, sel: ctx.sel, f: still ? 0 : f, af: still ? 9999 : f - ctx.f0, rf, D0, D1, still: !!still, userSel: ctx.userSel, selAt: ctx.selAt, prevSel: ctx.prevSel };
+  return { state, err: ctx.err, sel: ctx.sel, f: still ? 0 : f, af: still ? 9999 : f - ctx.f0, rf, D0, D1, still: !!still, userSel: ctx.userSel, selAt: ctx.selAt, prevSel: ctx.prevSel, paper: ctx.paper };
 }
 function render(g, ctx, f, still) {
   g.clear();
   const d = DIRS[ctx.dir];
   d.scene(g, viewOf(ctx, f, still));
   ctx.items = g.items;
-  if (ctx.help) overlay(g, d.help.title, d.help.lines, d.help.pal);
-  if (ctx.quit) overlay(g, d.help.quit[0], d.help.quit[1], d.help.pal);
+  const hp = val(d.help, ctx);
+  if (ctx.help) overlay(g, hp.title, hp.lines, hp.pal);
+  if (ctx.quit) overlay(g, hp.quit[0], hp.quit[1], hp.pal);
   return g;
 }
 /* 키 하나 처리(brick의 handleEvent 자리) */
@@ -1417,14 +2544,22 @@ function qs() {
   const dir = (p.get('dir') || 'A').toUpperCase();
   const state = p.get('state') || 'normal';
   const err = p.get('err') || 'key';
-  return { dir: DIRS[dir] ? dir : 'A', state: STATES.includes(state) ? state : 'normal', err: ERRS.includes(err) ? err : 'key', still: p.get('still') === '1', bare: p.get('bare') === '1' };
+  const paper = p.get('paper') === 'dark' ? 'dark' : 'light';
+  const set = SETS[p.get('set')] ? p.get('set') : '2';
+  return { dir: DIRS[dir] ? dir : 'A', state: STATES.includes(state) ? state : 'normal', err: ERRS.includes(err) ? err : 'key', still: p.get('still') === '1', bare: p.get('bare') === '1', paper, set, hasPaper: p.has('paper'), hasSet: p.has('set') };
 }
 function link(href, txt, on) { return '<a href="' + href + '"' + (on ? ' class="on"' : '') + '>' + txt + '</a>'; }
 function toolbar(page, q, extra) {
-  const u = o => { const p = new URLSearchParams(); const m = Object.assign({ dir: q.dir, state: q.state, err: q.err }, o);
-    if (page !== 'Directions.html') p.set('dir', m.dir); p.set('state', m.state); if (m.state === 'error') p.set('err', m.err); if (q.still) p.set('still', '1'); return page + '?' + p.toString(); };
+  const dirs = page === 'Directions.html';
+  const showPaper = dirs ? SETS[q.set].includes('D') : q.dir === 'D';
+  const u = o => { const p = new URLSearchParams(); const m = Object.assign({ dir: q.dir, state: q.state, err: q.err, paper: q.paper, set: q.set }, o);
+    if (!dirs) p.set('dir', m.dir); if (dirs && (q.hasSet || o.set)) p.set('set', m.set); p.set('state', m.state); if (m.state === 'error') p.set('err', m.err);
+    if ((showPaper || m.dir === 'D') && (q.hasPaper || o.paper) && m.paper === 'dark') p.set('paper', 'dark'); else if (o.paper) p.set('paper', m.paper);
+    if (q.still) p.set('still', '1'); return page + '?' + p.toString(); };
   let h = '<nav class="bar">';
-  if (page !== 'Directions.html') h += '<span class="grp"><b>방향</b>' + Object.keys(DIRS).map(d => link(u({ dir: d }), d + ' ' + DIRS[d].name, d === q.dir)).join('') + '</span>';
+  if (!dirs) h += '<span class="grp"><b>방향</b>' + Object.keys(DIRS).map(d => link(u({ dir: d }), d + ' ' + DIRS[d].name, d === q.dir)).join('') + '</span>';
+  if (dirs) h += '<span class="grp"><b>묶음</b>' + Object.keys(SETS).map(k => link(u({ set: k }), SET_KO[k], k === q.set)).join('') + '</span>';
+  if (showPaper) h += '<span class="grp"><b>D 종이</b>' + [['light', '밝은 종이'], ['dark', '어두운 종이']].map(([k, t]) => link(u({ paper: k }), t, k === q.paper)).join('') + '</span>';
   h += '<span class="grp"><b>상태</b>' + STATES.map(s => link(u({ state: s }), STATE_KO[s], s === q.state)).join('') + '</span>';
   if (q.state === 'error') h += '<span class="grp"><b>오류</b>' + ERRS.map(e => link(u({ err: e }), ERR_KO[e], e === q.err)).join('') + '</span>';
   h += '<span class="grp"><b>보기</b>' + (extra || '') + '</span>';
@@ -1437,9 +2572,9 @@ function reduced() { return window.matchMedia && window.matchMedia('(prefers-red
 function screen(el, dir, W, H, q) {
   const d = DIRS[dir];
   const t = mount(el, W, H);
-  el.style.background = d.bg;
-  const g = new Grid(W, H, d.fg, d.bg);
-  const ctx = newCtx(dir, q.state, q.err);
+  el.style.background = val(d.bg, q.paper);
+  const g = new Grid(W, H, val(d.fg, q.paper), val(d.bg, q.paper));
+  const ctx = newCtx(dir, q.state, q.err, q.paper);
   const s = { t, g, ctx, el };
   el.addEventListener('click', e => {
     const sp = e.target.closest('span.c'); if (!sp) return;
@@ -1489,13 +2624,15 @@ function boardPage(W, H) {
   const file = W >= 100 ? 'Board.wide.html' : 'Board.narrow.html';
   const other = W >= 100 ? 'Board.narrow.html' : 'Board.wide.html';
   const p = new URLSearchParams(location.search); p.delete('dir');
+  const s1 = SETS['1'].includes(q.dir);
+  if (s1) p.set('set', '1'); else p.delete('set');
   const extra = link(other + location.search, W >= 100 ? '좁게 60×36' : '넓게 120×36', false) +
-    link('Directions.html' + (p.toString() ? '?' + p.toString() : ''), 'A · B · C 비교', false) +
+    link('Directions.html' + (p.toString() ? '?' + p.toString() : ''), s1 ? 'A · B · C 비교' : '2차 여섯 비교', false) +
     (q.still ? link(withParam(file, 'still', null), '움직임 켜기', false) : link(withParam(file, 'still', '1'), '멈춤', false));
   document.getElementById('bar').innerHTML = q.bare ? '' : toolbar(file, q, extra);
   const host = document.getElementById('term');
   const cap = document.getElementById('cap');
-  if (cap && !q.bare) cap.textContent = q.dir + ' · ' + DIRS[q.dir].name + ' — ' + DIRS[q.dir].gist + ' · ' + W + '×' + H + ' · ' + STATE_KO[q.state] + (q.state === 'error' ? ' · ' + ERR_KO[q.err] : '');
+  if (cap && !q.bare) cap.textContent = q.dir + ' · ' + DIRS[q.dir].name + ' — ' + DIRS[q.dir].gist + ' · ' + W + '×' + H + ' · ' + STATE_KO[q.state] + (q.state === 'error' ? ' · ' + ERR_KO[q.err] : '') + (q.dir === 'D' ? ' · ' + (q.paper === 'dark' ? '어두운 종이' : '밝은 종이') : '');
   fitFont(document.documentElement, W * 0.5 + 2, H * 1.16 + 1, 0, q.bare ? 8 : 96);
   run([screen(host, q.dir, W, H, q)], q);
 }
@@ -1506,7 +2643,8 @@ function directionsPage() {
   document.getElementById('bar').innerHTML = q.bare ? '' : toolbar('Directions.html', q, extra);
   const grid = document.getElementById('cmp');
   const screens = [];
-  for (const dir of Object.keys(DIRS)) {
+  if (q.set !== '1') return directionsRows(q, grid, screens);
+  for (const dir of SETS['1']) {
     const col = document.createElement('section'); col.className = 'col';
     col.innerHTML = '<h2>' + dir + ' · ' + DIRS[dir].name + '</h2><p>' + DIRS[dir].gist + '</p>';
     const a = document.createElement('div'), b = document.createElement('div');
@@ -1519,6 +2657,29 @@ function directionsPage() {
   fitFont(document.documentElement, 3 * 60 + 3, 2 * 36 * 1.16 + 8, 48, q.bare ? 40 : 150);
   run(screens, q);
 }
+/* 2차 · 모두: 넓은 화면을 한 줄에 셋씩, 그 아래 좁은 화면을 한 줄에 여섯씩. 세로로 내려 보며 본다 */
+function directionsRows(q, grid, screens) {
+  const list = SETS[q.set];
+  const h1 = document.querySelector('h1');
+  if (h1) h1.textContent = '같은 상태를 ' + list.length + '방향으로 — 넓게 120×36은 한 줄에 셋, 좁게 60×36은 한 줄에 여섯. 키를 누르면 ' + (list.length * 2) + '화면이 같이 움직인다.';
+  document.title = 'Directions · ' + SET_KO[q.set] + ' 비교 — seoul-transit-tui 목업';
+  grid.className = 'rows';
+  const cell = (dir, W, H) => {
+    const c = document.createElement('section'); c.className = 'col';
+    c.innerHTML = '<h2>' + dir + ' · ' + DIRS[dir].name + '</h2><p>' + DIRS[dir].gist + '</p>';
+    const lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = (W >= 100 ? '넓게 ' : '좁게 ') + W + '×' + H;
+    const t = document.createElement('div');
+    c.append(lab, t);
+    screens.push(screen(t, dir, W, H, q));
+    return c;
+  };
+  const line = (dirs, W) => { const l = document.createElement('div'); l.className = 'line'; dirs.forEach(d => l.appendChild(cell(d, W, 36))); grid.appendChild(l); };
+  for (let i = 0; i < list.length; i += 3) line(list.slice(i, i + 3), 120);
+  for (let i = 0; i < list.length; i += 6) line(list.slice(i, i + 6), 60);
+  // 너비로만 맞춘다(넓은 화면 셋 = 180em + 틈). 높이는 세로 스크롤로 본다
+  fitFont(document.documentElement, 3 * 60 + 3, 36 * 1.16 + 6, 48, q.bare ? 40 : 150);
+  run(screens, q);
+}
 
-Object.assign(G.STM, { DIRS, STATES, ERRS, newCtx, viewOf, render, onKey, boardPage, directionsPage, snap });
+Object.assign(G.STM, { DIRS, SETS, STATES, ERRS, newCtx, viewOf, render, onKey, boardPage, directionsPage, snap });
 })(typeof window !== 'undefined' ? window : globalThis);
