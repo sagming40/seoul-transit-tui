@@ -30,10 +30,10 @@ M1 · M2의 내용과 순서는 아직 제안이다. M0 결과(터미널에서 �
 ### M0 · 툴체인 설치 · brick이 Windows Terminal에서 도는지
 - [x] 어느 기기에서 할지 정하기(집 PC · 회사 PC · 노트북) — 집 PC(2026-12-12)
 - [x] GHCup으로 GHC · cabal · HLS 받기 — 사용자가 직접 친다. 판은 [decisions/0001](decisions/0001-haskell-brick.md) "결정"
-- [ ] VS Code Haskell 확장 붙이고 HLS가 오류를 띄우는지 보기
-- [ ] brick 데모 하나를 Windows Terminal에서 띄우기 — 타이머 이벤트를 쓰는 `brick-custom-event-demo`가 M2 구조(30초 ~ 1분 갱신)와 가깝다 *(판단)*
-- [ ] 한글 몇 글자를 brick 화면에 그려 칸이 어긋나는지 보기 — 역 이름이 한글이라서다 *(판단)*
-- [ ] 안 되면: 명령 프롬프트 · PowerShell 창에서도 해 본다(vty-windows가 시험한 터미널). 그래도 안 되면 Rust + Ratatui로 갈지 사용자가 정한다
+- [x] VS Code Haskell 확장 붙이고 HLS가 오류를 띄우는지 보기 — `strr`에 "Variable not in scope" 밑줄(2026-12-12)
+- [x] brick 데모 하나를 Windows Terminal에서 띄우기 — 타이머 이벤트를 쓰는 `brick-custom-event-demo`가 M2 구조(30초 ~ 1분 갱신)와 가깝다 *(판단)*. Windows Terminal · VS Code 터미널 둘 다 카운터 · 키 · Esc 복귀 확인(2026-12-12)
+- [x] 한글 몇 글자를 brick 화면에 그려 칸이 어긋나는지 보기 — 역 이름이 한글이라서다 *(판단)*. `app/Main.hs`, 두 터미널 모두 오른쪽 테두리가 한 열(2026-12-12)
+- 안 되면: 명령 프롬프트 · PowerShell 창에서도 해 본다(vty-windows가 시험한 터미널). 그래도 안 되면 Rust + Ratatui로 갈지 사용자가 정한다 — 해당 없음(위에서 됐다)
 - **완료 기준**:
   - `ghc --version`이 `9.10.3`, `cabal --version`이 `3.16.1.0`을 찍는다(설치 기기에서)
   - Windows Terminal에서 brick 데모가 뜨고, 키를 눌러 화면이 바뀌고, 끝내는 키로 터미널이 원래대로 돌아온다(사용자가 본 것)
