@@ -7,9 +7,9 @@
 | 항목 | 내용 |
 |---|---|
 | 단계 | M1 · 화면 방향 · 목업 (진행 중) |
-| 진행 중 | 터미널 폰트는 Sarasa Term K로 정했다(DESIGN 1장). 나머지 M1 작업은 시작 전 |
+| 진행 중 | 터미널 폰트는 D2Coding으로 정했다(DESIGN 1장). 나머지 M1 작업은 시작 전 |
 | 다음에 할 일 | 디자인 방향 한 문장(design-taste.md 먼저) → 화면 목록 · 키 → 색 → 목업 시안 |
-| 기기별로 할 일 | 집 PC: VS Code 터미널 폰트를 Sarasa Term K로. 회사 PC · 노트북: GHCup(cabal 설정 MSYS2 경로 먼저, README "실행") · Sarasa Term K 설치 |
+| 기기별로 할 일 | 집 PC: Windows Terminal · VS Code 터미널 폰트를 D2Coding으로. 회사 PC · 노트북: GHCup(cabal 설정 MSYS2 경로 먼저, README "실행") · D2Coding 설치 |
 
 ---
 
@@ -18,7 +18,7 @@
 ### 한 일
 - 빌드 도구를 cabal로 확정했다([decisions/0003](decisions/0003-cabal.md), 사용자). CLAUDE.md 맨 위에 남아 있던 초안 표시 주석(`<!-- 초안이다 … -->`)을 지웠다. 주석이라 화면에 안 보여 첫 문서 검토 때 놓쳤다.
 - PLAN 2장에 M1 ~ M7 단계안을 제안으로 넣었다. seoul-transit decisions/0002 범위를 끝까지 그린 것이다.
-- M1 첫 조각으로 터미널 폰트를 골랐다. D2Coding 1.4.0과 Sarasa Term K 1.0.44를 사용자가 깔고, Windows Terminal에서 `app/Main.hs` 화면으로 비교했다. 둘 다 한글 사이 틈이 없어졌고, 사용자가 **Sarasa Term K**를 골랐다([DESIGN.md](DESIGN.md) 1장).
+- M1 첫 조각으로 터미널 폰트를 골랐다. D2Coding 1.4.0과 Sarasa Term K 1.0.44를 사용자가 깔고, Windows Terminal에서 `app/Main.hs` 화면으로 비교했다. 둘 다 한글 사이 틈이 없어졌고, 사용자가 **D2Coding**을 골랐다([DESIGN.md](DESIGN.md) 1장). 처음에 Sarasa Term K를 눌렀다가 잘못 누른 것이라 바로 고쳤다(`772b2ee` → 다음 커밋).
 
 ### [설계]
 - 폰트는 앱이 아니라 기기 설정이라 DESIGN에 "기기마다 깐다"로 적었다. 코드로 강제할 방법은 없다 *(판단)*.
@@ -27,9 +27,10 @@
 ### 이번 세션 커밋
 - `5cc99d4` docs: decisions/0003 빌드 도구 cabal 확정
 - `435d9f4` docs: PLAN 단계안 M1 ~ M7 (제안)
+- `772b2ee` docs: M1 시작 — DESIGN.md 터미널 폰트 Sarasa Term K (잘못 고른 것, 다음 커밋에서 D2Coding으로)
 
 ### 다음에 할 일
-- 사용자: VS Code `terminal.integrated.fontFamily`를 Sarasa Term K로
+- 사용자: Windows Terminal 글꼴과 VS Code `terminal.integrated.fontFamily`를 D2Coding으로
 - M1: 디자인 방향 한 문장 → 화면 목록 · 키 → 색 → 목업
 
 ---
