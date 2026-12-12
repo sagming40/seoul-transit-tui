@@ -1,4 +1,3 @@
-<!-- 초안이다. 사용자가 OK하면 이 줄을 지우고 CLAUDE.md로 이름을 바꾼다. "제안"이라고 적힌 칸은 OK 전이다. -->
 # CLAUDE.md
 
 이 저장소에서 일하는 Claude가 지키는 공통 규칙이다.
@@ -8,11 +7,12 @@
 **seoul-transit-tui**: seoul-transit "출퇴근 판 + 대안"([seoul-transit decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md))의 터미널판(TUI)이다. 사용자 혼자 쓴다. 데이터 정제는 seoul-transit이 하고, 이 저장소는 화면과 실시간 호출만 한다 — [decisions/0002](docs/decisions/0002-separate-repo.md).
 
 ## 확정된 것
-- 스택은 Haskell + brick, 툴체인은 GHCup(GHC 9.10.3 · cabal 3.16.1.0 · HLS 2.14.0.0) — [decisions/0001](docs/decisions/0001-haskell-brick.md). brick이 Windows Terminal에서 안 되면 Rust + Ratatui로 간다.
+- 스택은 Haskell + brick, 툴체인은 GHCup(GHC 9.10.3 · cabal 3.16.1.0 · HLS 2.14.0.0) — [decisions/0001](docs/decisions/0001-haskell-brick.md). brick은 Windows Terminal · VS Code 터미널에서 돈다(M0 ✅).
+- 빌드 도구는 cabal — [decisions/0003](docs/decisions/0003-cabal.md).
 - 스택 비교 원본은 stack-research `stacks/cli.md`다. 새로 조사한 칸은 거기로 돌려보낸다(전역 "스택 고를 때").
 
 - **제안을 확정으로 적지 않는다.** Claude가 추천한 것은 사용자가 OK할 때까지 decisions에 적지 않는다. PLAN에 적을 땐 "제안"으로 표시한다.
-- 지금 제안인 것: 빌드 도구 cabal, 라이브러리 `req` · `aeson` · `optparse-applicative`(decisions/0001 "아직 제안인 것").
+- 지금 제안인 것: 라이브러리 `req` · `aeson` · `optparse-applicative`(decisions/0001 "아직 제안인 것").
 
 ## 데이터 다루는 규칙
 - **출퇴근 경로(역 · 정류장 · 노선)는 개인 정보라 커밋하지 않는다.** 로컬 설정 파일에만 두고 `.gitignore`에 넣는다. 파일 이름 · 형식은 *(제안 — M2에서 정한다)*.
