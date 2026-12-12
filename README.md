@@ -16,10 +16,14 @@
 
 ## 실행
 
-아직 실행할 코드가 없다. 첫 화면이 생기면 여기에 적는다.
+```powershell
+cabal run
+```
+지금은 한글 폭을 확인하는 시험 화면만 뜬다. 아무 키나 누르면 끝난다.
 
 미리 필요한 것:
 - [GHCup](https://www.haskell.org/ghcup/)으로 GHC · cabal 설치(판은 decisions/0001)
+- Windows: cabal 설정(`%CABAL_DIR%\config`)에 GHCup MSYS2 경로가 있어야 한다. 없으면 `time` 같은 패키지가 `./configure`에서 `sh`를 못 찾아 멈춘다. `extra-prog-path`에 `C:\ghcup\msys64\usr\bin` 등을 넣는다(GHCup bootstrap 스크립트의 `adjust_cabal_config`와 같은 값)
 - 서울 열린데이터 광장 · 공공데이터포털 API 키 — `.env.example`을 `.env`로 복사해 채운다. `.env`는 커밋하지 않는다.
 
 ## 문서
