@@ -16,7 +16,7 @@ seoul-transit의 "출퇴근 판 + 대안"([seoul-transit decisions/0002](https:/
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 준비 | GitHub 저장소 만들고 문서 세트 첫 커밋(`8110c4d`) *(계획에 없던 작업)* | ✅ 2026-12-12 |
-| M0 | 툴체인 설치 · brick이 Windows Terminal에서 도는지 | ⬜ |
+| M0 | 툴체인 설치 · brick이 Windows Terminal에서 도는지 | 🔄 |
 | M1 | 화면 방향 · 목업 *(제안)* | ⬜ |
 | M2 | 최소 판 — 역 하나의 실시간 도착 *(제안)* | ⬜ |
 
@@ -28,8 +28,8 @@ M1 · M2의 내용과 순서는 아직 제안이다. M0 결과(터미널에서 �
 완료 기준은 속을 수 없는 형태로만 쓴다: 명령 출력, 실제 기기 화면에서 한 동작.
 
 ### M0 · 툴체인 설치 · brick이 Windows Terminal에서 도는지
-- [ ] 어느 기기에서 할지 정하기(집 PC · 회사 PC · 노트북)
-- [ ] GHCup으로 GHC · cabal · HLS 받기 — 사용자가 직접 친다. 판은 [decisions/0001](decisions/0001-haskell-brick.md) "결정"
+- [x] 어느 기기에서 할지 정하기(집 PC · 회사 PC · 노트북) — 집 PC(2026-12-12)
+- [x] GHCup으로 GHC · cabal · HLS 받기 — 사용자가 직접 친다. 판은 [decisions/0001](decisions/0001-haskell-brick.md) "결정"
 - [ ] VS Code Haskell 확장 붙이고 HLS가 오류를 띄우는지 보기
 - [ ] brick 데모 하나를 Windows Terminal에서 띄우기 — 타이머 이벤트를 쓰는 `brick-custom-event-demo`가 M2 구조(30초 ~ 1분 갱신)와 가깝다 *(판단)*
 - [ ] 한글 몇 글자를 brick 화면에 그려 칸이 어긋나는지 보기 — 역 이름이 한글이라서다 *(판단)*

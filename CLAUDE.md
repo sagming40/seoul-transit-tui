@@ -51,7 +51,7 @@ git pull --ff-only      # 다른 기기에서 push한 것 받기. 실패하면 �
 ## 기기
 | 기기 | 계정 | 경로 | 메모 |
 |---|---|---|---|
-| 집 PC | 개인(Pro) | ⬜ | |
+| 집 PC | 개인(Pro) | `D:\_dev\seoul-transit-tui` | M0를 여기서 한다(사용자, 2026-12-12). GHCup은 `C:\ghcup` |
 | 회사 PC | 회사(Ultra) | ⬜ | C: 여유 약 9GB(DEVTOOLS 2026-12-01) — GHC 설치 전에 크기 확인 |
 | 노트북 | 개인(Pro) | ⬜ | C: 여유 약 180GB · RAM 16GB(DEVTOOLS 2026-11-22) |
 
