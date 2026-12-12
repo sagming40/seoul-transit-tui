@@ -1,0 +1,27 @@
+# 비밀값 ─ .env.example은 commit 한다
+.env
+
+# 개인 출퇴근 등 로컬 설정 (파일 이름은 M2에서 정함, 임시 규칙)
+*.local.*
+
+# cabal 빌드 결과
+dist-newstyle/
+cabal.project.local
+cabal.project.local~
+.ghc.environment.*
+
+# GHC 중간 파일
+*.hi
+*.o
+*.dyn_hi
+*.dyn_o
+*.prof
+*.hp
+
+# HLS · EDITOR
+.hie/
+.vscode/
+
+# OS
+Thumbs.db
+desktop.ini

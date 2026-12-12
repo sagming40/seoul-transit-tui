@@ -1,0 +1,29 @@
+# seoul-transit-tui
+
+내 출퇴근 경로의 지하철 · 버스가 지금 어디 있고 언제 오는지 터미널에서 보는 화면(TUI)이다.
+늦거나 끊기면 집 · 회사 근처의 다른 역 · 정류장 · 노선을 같이 띄운다.
+
+[seoul-transit](https://github.com/sagming40/seoul-transit)에서 정리한 서울 교통 데이터와 서울 열린데이터 광장 · 공공데이터포털 실시간 API를 쓴다. 현재는 개인적으로 사용하기 위해 만드는 개인 프로젝트다.
+
+> 아직 만드는 중이다. 지금은 툴체인을 깔고 brick이 Windows Terminal에서 도는지 확인하는 단계(M0)다.
+
+## 스택
+
+- Haskell(GHC 9.10.3) + cabal
+- [brick](https://hackage.haskell.org/package/brick) — 터미널 화면 라이브러리
+
+왜 이 스택인지는 [docs/decisions/0001](docs/decisions/0001-haskell-brick.md).
+
+## 실행
+
+아직 실행할 코드가 없다. 첫 화면이 생기면 여기에 적는다.
+
+미리 필요한 것:
+- [GHCup](https://www.haskell.org/ghcup/)으로 GHC · cabal 설치(판은 decisions/0001)
+- 서울 열린데이터 광장 · 공공데이터포털 API 키 — `.env.example`을 `.env`로 복사해 채운다. `.env`는 커밋하지 않는다.
+
+## 문서
+
+- [개발 계획](docs/PLAN.md) — 무엇을 어떤 순서로, 어디까지 왔는지
+- [개발 일지](docs/DEVLOG.md) — 겪은 일 · 막힌 일
+- [결정](docs/decisions/README.md) — 왜 이렇게 정했는지

@@ -1,0 +1,61 @@
+<!-- 초안이다. 사용자가 OK하면 이 줄을 지우고 CLAUDE.md로 이름을 바꾼다. "제안"이라고 적힌 칸은 OK 전이다. -->
+# CLAUDE.md
+
+이 저장소에서 일하는 Claude가 지키는 공통 규칙이다.
+세션끼리는 기억을 공유하지 않고 기기 · 계정도 여럿이라서 **저장소가 공용 노트**다. 이 파일과 `docs/`가 기억 역할을 한다. 기기와 상관없이 지킬 규칙은 Claude 메모리가 아니라 전부 이 파일에 적는다.
+전역 설정은 모든 기기 `~/.claude/CLAUDE.md`. 여기에는 이 프로젝트에만 해당하는 세부만 적는다.
+
+**seoul-transit-tui**: seoul-transit "출퇴근 판 + 대안"([seoul-transit decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md))의 터미널판(TUI)이다. 사용자 혼자 쓴다. 데이터 정제는 seoul-transit이 하고, 이 저장소는 화면과 실시간 호출만 한다 — [decisions/0002](docs/decisions/0002-separate-repo.md).
+
+## 확정된 것
+- 스택은 Haskell + brick, 툴체인은 GHCup(GHC 9.10.3 · cabal 3.16.1.0 · HLS 2.14.0.0) — [decisions/0001](docs/decisions/0001-haskell-brick.md). brick이 Windows Terminal에서 안 되면 Rust + Ratatui로 간다.
+- 스택 비교 원본은 stack-research `stacks/cli.md`다. 새로 조사한 칸은 거기로 돌려보낸다(전역 "스택 고를 때").
+
+- **제안을 확정으로 적지 않는다.** Claude가 추천한 것은 사용자가 OK할 때까지 decisions에 적지 않는다. PLAN에 적을 땐 "제안"으로 표시한다.
+- 지금 제안인 것: 빌드 도구 cabal, 라이브러리 `req` · `aeson` · `optparse-applicative`(decisions/0001 "아직 제안인 것").
+
+## 데이터 다루는 규칙
+- **출퇴근 경로(역 · 정류장 · 노선)는 개인 정보라 커밋하지 않는다.** 로컬 설정 파일에만 두고 `.gitignore`에 넣는다. 파일 이름 · 형식은 *(제안 — M2에서 정한다)*.
+- **키는 `.env`에만** 둔다. 이름은 seoul-transit과 같게 `SEOUL_SUBWAY_KEY`(지하철 실시간) · `SEOUL_KEY`(일반) · `DATA_GO_KR_KEY`(버스) *(제안)*. **키 값을 화면 · 파일 · 커밋 · 로그에 찍지 않는다.** 확인은 길이만 본다. `.env`는 기기마다 사용자가 직접 넣는다.
+- 서울 API는 `http://`다(`openapi.seoul.go.kr:8088` · `swopenapi.seoul.go.kr`, seoul-transit `scripts/seoulapi.py`). 키가 주소에 들어가므로 요청 주소를 그대로 로그에 남기지 않는다.
+- 지하철 실시간 키는 **하루 1,000회**이고 seoul-transit과 같은 키를 쓰면 한도를 나눠 쓴다. 실시간을 여러 번 부르는 작업 전에 몇 회 쓸지 먼저 말한다(30초 갱신이면 1시간에 120회).
+- 서울 API 함정은 seoul-transit [data-inventory 5장](https://github.com/sagming40/seoul-transit/blob/main/docs/research/data-inventory.md)이 원본이다. 여기서 새로 겪으면 DEVLOG에 적고 그쪽에도 알린다.
+
+## 문서 지도 (질문 하나 = 문서 하나)
+| 질문 | 문서 |
+|---|---|
+| 지금 어디까지 왔고 바로 다음에 뭘 해? | [`docs/DEVLOG.md`](docs/DEVLOG.md) "현재 상태" |
+| 무엇을 어떤 순서로? 완료 기준은? | [`docs/PLAN.md`](docs/PLAN.md) |
+| 왜 Haskell + brick이야? 왜 저장소를 따로 뒀어? | [`docs/decisions/`](docs/decisions/README.md) |
+| 데이터가 무엇이고 어떻게 이어져? | seoul-transit `docs/research/data-inventory.md` |
+| 다른 CLI · TUI 스택과 비교하면? | stack-research `stacks/cli.md` |
+
+**문서 규칙** — 기본은 전역 설정의 "문서 체계" 절이다. 이 저장소에서 전역과 다르게 둔 것은 없다.
+
+## 작업 방식
+기본은 전역 설정의 "작업 방식" 절이다. *(사용자에게 물을 것: 처음 쓰는 언어라 stack-research처럼 "코드는 기본이 타이핑 학습 모드"로 할지. 그렇게 하면 여기에 "전역 작업 방식과 다르게"와 이유를 적는다.)*
+- 도구 설치(GHCup · GHC · cabal · HLS)와 `.cabal`의 `build-depends`에 줄 넣기는 사용자가 직접 한다(전역 "작업 방식"). Claude는 목록 · 명령 · 왜 필요한지를 먼저 보여 준다.
+
+## 시작할 때
+```powershell
+git status              # 커밋 안 된 변경이 있으면 먼저 사용자에게 알린다
+git pull --ff-only      # 다른 기기에서 push한 것 받기. 실패하면 멈추고 원인 보고
+```
+그다음 DEVLOG "현재 상태"를 읽는다. `ghc --version` · `cabal --version`이 decisions/0001의 판과 같은지 본다. `.env`가 없거나 키가 비어 있으면 사용자에게 넣어 달라고 한다. 이 기기가 아래 "기기" 표에서 비어 있으면 경로 · 도구를 물어 채운다.
+
+## 끝날 때
+- DEVLOG: 맨 위에 날짜 블록을 더하고 "현재 상태"를 고친다(형식은 전역 "PLAN · DEVLOG").
+- PLAN: 끝낸 항목에 체크하고 2장 진행 현황 표를 고친다.
+- 커밋하고 **push까지** 한다. 원격은 GitHub `sagming40/seoul-transit-tui`, **브랜치를 따로 파지 않고 `main`에 바로** 커밋한다(사용자, 2026-12-12).
+
+## 기기
+| 기기 | 계정 | 경로 | 메모 |
+|---|---|---|---|
+| 집 PC | 개인(Pro) | ⬜ | |
+| 회사 PC | 회사(Ultra) | ⬜ | C: 여유 약 9GB(DEVTOOLS 2026-12-01) — GHC 설치 전에 크기 확인 |
+| 노트북 | 개인(Pro) | ⬜ | C: 여유 약 180GB · RAM 16GB(DEVTOOLS 2026-11-22) |
+
+기기별 도구 현황은 `~/.claude/DEVTOOLS.md`. GHCup을 깔면 그 파일을 고친다.
+
+## 말투
+대화 말투는 전역 설정을 따른다. 문서 · 주석은 "~한다" 평서문. 화면 문구는 *(제안 — M1 화면 방향에서 정한다)*.
