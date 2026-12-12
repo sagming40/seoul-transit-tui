@@ -25,3 +25,6 @@ cabal.project.local~
 # OS
 Thumbs.db
 desktop.ini
+
+# Claude Code 로컬 설정 (미리보기 서버 등)
+.claude/
