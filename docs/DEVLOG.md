@@ -8,7 +8,7 @@
 |---|---|
 | 단계 | M1 · 화면 방향 · 목업 (진행 중) |
 | 진행 중 | 터미널 폰트는 D2Coding으로 정했다(DESIGN 1장). 나머지 M1 작업은 시작 전 |
-| 다음에 할 일 | 디자인 방향 한 문장(design-taste.md 먼저) → 화면 목록 · 키 → 색 → 목업 시안 |
+| 다음에 할 일 | Claude Duet이 시안 A · B · C를 그림(mockups/BRIEF.md) → 사용자가 고름 → 고른 방향 · 화면 · 색 · 키를 DESIGN에 옮김 |
 | 기기별로 할 일 | 집 PC: Windows Terminal · VS Code 터미널 폰트를 D2Coding으로. 회사 PC · 노트북: GHCup(cabal 설정 MSYS2 경로 먼저, README "실행") · D2Coding 설치 |
 
 ---
