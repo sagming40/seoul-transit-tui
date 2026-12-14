@@ -8,7 +8,7 @@
 |---|---|
 | 단계 | M2 · 최소 판 (설계 확정, 2026-12-14) |
 | 진행 중 | `Config` 끝(`.env` · `route.local.json` 읽기, 테스트 11건). 다음은 `Arrival` |
-| 다음에 할 일 | `Arrival`(응답 해석 · 고르기 · 남은 시간) → `Fetch` |
+| 다음에 할 일 | `Arrival`을 두 조각으로 친다 *(제안)*: A 해석 · 고르기 → B 남은 시간. Claude가 임시 폴더에서 먼저 돌려 본 뒤 칠 코드를 준다 → `Fetch` |
 | 기기별로 할 일 | 집 PC: `.env` 있음(2026-12-14, 키 셋 모두 값 있음). Windows Terminal 글꼴 D2Coding 확인. 노트북: GHCup(README "실행") · D2Coding 설치 |
 
 ---
@@ -26,11 +26,17 @@
 - 해결: `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` 뒤에 돌리니 한글 · `✔` 모두 제대로 나왔다(겪음). README "실행"에 적었다.
 - 배운 것: 화면 깨짐은 테스트 결과와 상관없다. 결과 줄(`11 examples, 0 failures`)은 ASCII라 늘 읽힌다.
 
+### [설계]
+- `Arrival`은 `parseRoute`의 2 ~ 3배라 두 조각으로 나누자고 제안했다 *(제안)*.
+  - A 해석 · 고르기: 코드 약 50 ~ 60줄, 테스트 4 ~ 5건. 새로 나오는 것은 `readMaybe` · `filter`.
+  - B 남은 시간: 코드 약 40 ~ 50줄, 테스트 5 ~ 6건. 새로 나오는 것은 값을 품은 갈래 타입 · `time` 계산(PLAN M2 "규칙").
+
 ### 이번 세션 커밋
 - `65c7f1f` feat: route.local.json 읽기(parseRoute)와 테스트
+- `75eb727` docs: DEVLOG 2026-12-14 (5) parseRoute, 한글 깨짐 해결법
 
 ### 다음에 할 일
-- `Arrival`(응답 해석) → `Fetch`
+- `Arrival` A(해석 · 고르기) → B(남은 시간) → `Fetch`
 
 ---
 
