@@ -2378,13 +2378,22 @@ function sceneM(g, v) {
   if (B.color) g.text(tx, by, '━━', { fg: B.color, bg: P.bg });
   g.text(tx + (B.color ? 3 : 0), by, fit(B.lab, W - tx - 4), { fg: P.tx, bg: P.bg, b: 1 });
   g.text(tx, by + 1, fit(B.sub, W - tx - 2), { fg: P.mu, bg: P.bg });
+  /* 메모 줄 — A 전광판의 흐르는 글자를 빌려 온다(색 · 말투는 B 그대로).
+   *   늦음 · 오류이거나 칸보다 길면 흐르고, 짧은 평소 메모는 멈춰 있다. 큰 분은 흐르지 않는다. */
   let memo = '';
-  if (F.late) memo = LINE.short + '호선 ' + D.T1.min + '분 · 기준 ' + LIMIT + '분 넘음 → 다른 길';
-  else if (F.errKey) memo = '키 없음 · .env 에 SEOUL_SUBWAY_KEY';
-  else if (F.errQ) memo = '오늘 1000/1000 다 씀 · 0시에 다시';
-  else if (F.errNet) memo = '연결 끊김' + (v.still || (v.f >> 2) % 2 ? ' · 다시 붙는 중' : '');
+  if (F.late) { const a = ALTS[sel]; memo = LINE.short + '호선 ' + D.T1.min + '분 · 기준 ' + LIMIT + '분 넘음 → ' + a.place + ' ' + a.name + ' ' + a.min + '분 · 걸어서 ' + a.walk + '분 · ↑↓ 로 다른 길'; }
+  else if (F.errKey) memo = '키 없음 · .env 에 SEOUL_SUBWAY_KEY · 버스는 따로라 계속 옴';
+  else if (F.errQ) memo = '오늘 1000/1000 다 씀 · 0시에 다시 · 보이는 건 08:12:30 기준';
+  else if (F.errNet) memo = '연결 끊김 · 다시 붙는 중 · 보이는 건 08:12:30 기준';
   else if (!F.loading && which[sel] === 'T1') memo = D.T1.min <= 1 ? '지금 나가도 늦음 · 다음 차' : '지금 나가면 됨';
-  if (memo) g.text(tx, by + 3, fit(memo, W - tx - 2), { fg: F.late || F.errKey || F.errQ || F.errNet ? P.accent : P.tx, bg: P.bg, b: 1 });
+  if (memo) {
+    const alert = F.late || F.errKey || F.errQ || F.errNet, mw = W - tx - 2;
+    const st = { fg: alert ? P.accent : P.tx, bg: P.bg, b: 1 };
+    if (alert || tw(memo) > mw) {
+      g.text(tx, by + 3, '▸', st);
+      marquee(g, tx + 2, by + 3, mw - 2, memo + '  ·  ', v.still ? 0 : v.f >> 1, st);   // 초당 4칸(두 프레임에 한 칸)
+    } else g.text(tx, by + 3, memo, st);
+  }
 
   /* 고를 것 한 줄 */
   const ty = 9;
