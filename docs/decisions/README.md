@@ -11,3 +11,4 @@
 | [0001](0001-haskell-brick.md) | 터미널판은 Haskell + brick으로 만들고, Windows Terminal에서 먼저 확인한다 | 채택 |
 | [0002](0002-separate-repo.md) | seoul-transit과 따로 된 저장소에 두고, 데이터는 정적 파일로 받는다 | 채택 |
 | [0003](0003-cabal.md) | 빌드 도구는 cabal로 한다 | 채택 |
+| [0004](0004-http-client-aeson.md) | HTTP는 http-client, JSON은 aeson으로 한다 | 채택 |
