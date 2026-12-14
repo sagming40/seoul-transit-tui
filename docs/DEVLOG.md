@@ -7,9 +7,9 @@
 | 항목 | 내용 |
 |---|---|
 | 단계 | M2 · 최소 판 (설계 확정, 2026-12-14) |
-| 진행 중 | 첫 조각 — `.cabal`을 library · test-suite로 나누고 `src/Config.hs`(`.env` 읽기)와 `test/Spec.hs`를 사용자가 친다 |
-| 다음에 할 일 | `cabal test` 통과 → `Config`에 경로 파일 읽기 → `Arrival`(응답 해석) |
-| 기기별로 할 일 | 회사 PC: `.env` 넣기(M2 전). 집 PC: Windows Terminal 글꼴이 D2Coding인지 확인. 노트북: GHCup(README "실행") · D2Coding 설치 |
+| 진행 중 | `Config` — `.env` 읽기까지 됐다(테스트 6건). 다음은 같은 파일에 `route.local.json` 읽기(`parseRoute`)를 사용자가 친다 |
+| 다음에 할 일 | `parseRoute` → `Arrival`(응답 해석) → `Fetch` |
+| 기기별로 할 일 | 집 PC: Windows Terminal 글꼴이 D2Coding인지 확인. 노트북: GHCup(README "실행") · D2Coding 설치 |
 
 ---
 
