@@ -727,7 +727,7 @@ function stripB(g, o) {
       const lab = ' ' + nm + ' ';
       g.text(x - (tw(lab) >> 1), y + 1, lab, { fg: P.bg, bg: P.accent, b: 1 });
       g.text(x, y - 1, '▼', { fg: P.accent, bg: P.bg });
-    } else g.text(x - (tw(nm) >> 1) + (tw(nm) % 2 ? 0 : 0), y + 1, nm, { fg: o.grey ? P.faint : P.mu, bg: P.bg });
+    } else g.text(x - (tw(nm) >> 1) + (tw(nm) % 2 ? 0 : 0), y + 1, nm, { fg: o.grey ? o.greyName || P.faint : P.mu, bg: P.bg });
   });
   // 열차
   for (const t of o.trains || []) {
@@ -2035,7 +2035,7 @@ function headB(g, v, title) {
   g.hline(0, 1, W, '─', { fg: P.rule, bg: P.bg });
 }
 /* 1차 B의 늦음 갈림길(내 역에서 왼쪽으로 뻗는 세 갈래)을 그대로 */
-function branchesLeft(g, v, xMe, trunkTop, N) {
+function branchesLeft(g, v, xMe, trunkTop, N, labFg) {   // labFg = 안 고른 이름표 글자색(M만 준다)
   const P = PB, n = ALTS.length, grow = v.still ? 999 : v.af;
   const tlen = Math.min(n * 2, grow);
   for (let j = 0; j < tlen; j++) g.text(xMe, trunkTop + j, '┃', { fg: P.trunk, bg: P.bg });
@@ -2049,7 +2049,7 @@ function branchesLeft(g, v, xMe, trunkTop, N) {
     if (len >= full) {
       g.text(xEnd, by, '○', { fg: ac, bg: P.bg, b: 1 });
       const lab = ' ' + (N ? a.pshort : a.place) + ' · ' + (N ? a.short : a.name) + ' · ' + a.min + '분 · 걸어서 ' + a.walk + '분 ';
-      g.text(xEnd + 3, by, lab, on ? { fg: P.bg, bg: a.color, b: 1 } : { fg: ac, bg: P.bg, b: 1 });
+      g.text(xEnd + 3, by, lab, on ? { fg: P.bg, bg: a.color, b: 1 } : { fg: labFg || ac, bg: P.bg, b: 1 });
     }
     g.hit(0, by, xMe + 1, 1, { sel: i });
   });
@@ -2408,7 +2408,7 @@ function sceneM(g, v) {
       g.hit(x, ty, tw(s), 1, { sel: i });
       x += tw(s) + 2;
     });
-    if (!N) g.rtext(W - 2, ty, '↑↓ 로 바꾸기', { fg: P.faint, bg: P.bg });
+    if (!N) g.rtext(W - 2, ty, '↑↓ 로 바꾸기', { fg: P.mu, bg: P.bg });
   }
 
   /* B 띠 */
@@ -2421,9 +2421,9 @@ function sceneM(g, v) {
     if (!F.late) T.push({ pos: D.T2.pos, from: D0.T2.pos });
   }
   stripB(g, { y: y1, idx, x0: geo.x0, dx: geo.dx, me: ME, names: STATIONS, color: P.line, ch: '━', trains: T,
-    broken: F.late ? [D.T1.pos, ME] : null, grey: F.errKey, dimAll: F.stale, rf, still: v.still,
+    broken: F.late ? [D.T1.pos, ME] : null, grey: F.errKey, greyName: P.mu, dimAll: F.stale, rf, still: v.still,
     drawTo: F.loading ? (v.still ? W : ((v.af * 5) % (W + 40))) : null, cutAfter: F.errNet ? xMe + 6 : null });
-  if (F.late) branchesLeft(g, v, xMe, y1 + 2, N);
+  if (F.late) branchesLeft(g, v, xMe, y1 + 2, N, P.mu);
 
   /* 버스 띠 */
   const busY = F.late ? 22 : 16;
@@ -2440,7 +2440,7 @@ function sceneM(g, v) {
   const ly = busY + 6, lend = H - 3;
   g.hline(1, ly - 1, W - 2, '─', { fg: P.rule, bg: P.bg });
   g.text(2, ly - 1, ' 기록 · 맨 위가 최신 ', { fg: P.mu, bg: P.bg });
-  if (F.loading) { g.text(3, ly, '아직 없음', { fg: P.faint, bg: P.bg }); }
+  if (F.loading) { g.text(3, ly, '아직 없음', { fg: P.mu, bg: P.bg }); }
   else {
     const kk = ['08:12:30', '08:13:00', '08:13:30'].indexOf(D.clock);
     const rows = [];
@@ -2454,18 +2454,18 @@ function sceneM(g, v) {
     for (let i = 0; i < all.length && ly + i <= lend; i++) {
       const [c, m, s, b, bad] = all[i], y = ly + i;
       const age = i / Math.max(1, lend - ly), fresh = i === 0 && rf < 8 && !v.still;
-      const fg = bad ? P.accent : fresh ? P.tx : mix(P.mu, P.bg, 0.15 + age * 0.55);
+      const fg = bad ? P.accent : fresh ? P.tx : mix(P.mu, P.bg, age * 0.35);
       let xx = g.text(3, y, c, { fg, bg: P.bg });
       if (m == null) { g.text(xx + 2, y, fit(s, W - xx - 4), { fg, bg: P.bg }); continue; }
       xx = g.text(xx + 2, y, LINE.short + '호선 ' + (F.errKey ? '--' : String(m).padStart(2) + '분'), { fg, bg: P.bg });
       xx = g.text(xx + 1, y, fit('· ' + s, N ? 20 : 24), { fg, bg: P.bg });
       if (!N) g.text(46, y, '701 ' + String(b).padStart(2) + '분', { fg, bg: P.bg });
       else g.rtext(W - 2, y, '701 ' + b + '분', { fg, bg: P.bg });
-      if (!N && F.late && m > LIMIT) g.text(60, y, '기준 넘음', { fg: mix(P.accent, P.bg, 0.2 + age * 0.5), bg: P.bg });
+      if (!N && F.late && m > LIMIT) g.text(60, y, '기준 넘음', { fg: mix(P.accent, P.bg, age * 0.35), bg: P.bg });
     }
   }
   keysAt(g, P, N);
-  if (!N) g.rtext(W - 1, H - 1, '30초마다 자동', { fg: P.faint, bg: P.bg });
+  if (!N) g.rtext(W - 1, H - 1, '30초마다 자동', { fg: P.mu, bg: P.bg });
 }
 
 /* B 변형 셋의 도움말: B 메모 말투 그대로 */

@@ -19,7 +19,7 @@
 ```powershell
 cabal run
 ```
-지금은 한글 폭을 확인하는 시험 화면만 뜬다. 아무 키나 누르면 끝난다.
+지금은 색을 확인하는 시험 화면만 뜬다. 아무 키나 누르면 끝난다.
 
 미리 필요한 것:
 - [GHCup](https://www.haskell.org/ghcup/)으로 GHC · cabal 설치(판은 decisions/0001)
