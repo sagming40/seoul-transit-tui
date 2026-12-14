@@ -17,7 +17,7 @@ seoul-transit의 "출퇴근 판 + 대안"([seoul-transit decisions/0002](https:/
 |---|---|---|
 | 준비 | GitHub 저장소 만들고 문서 세트 첫 커밋(`8110c4d`) *(계획에 없던 작업)* | ✅ 2026-12-12 |
 | M0 | 툴체인 설치 · brick이 Windows Terminal에서 도는지 | ✅ 2026-12-12 |
-| M1 | 화면 방향 · 목업 — 터미널 폰트부터, DESIGN.md · mockups 채택안 *(제안)* | 🔄 |
+| M1 | 화면 방향 · 목업 — 터미널 폰트부터, DESIGN.md · mockups 채택안 | ✅ 2026-12-14 |
 | M2 | 최소 판 — 역 하나의 지하철 실시간 도착. `.env` 읽기 · API 호출 · 30초 갱신 · 오류 · 한도 표시 *(제안)* | ⬜ |
 | M3 | 내 경로 + 버스 실시간 — 로컬 설정 파일(커밋 안 함)의 역 · 정류장 여럿을 한 화면에 *(제안)* | ⬜ |
 | M4 | 대안 찾기 — seoul-transit 정적 파일로 근처 300m 다른 역 · 정류장 · 노선 *(제안)* | ⬜ |
@@ -26,7 +26,7 @@ seoul-transit의 "출퇴근 판 + 대안"([seoul-transit decisions/0002](https:/
 | M7 | 매일 쓰기 — exe 빌드 · 실행 바로가기 · 하루 호출 수 지키기 · 오류에 안 죽기, 일주일 실제 출퇴근에 씀 *(제안)* | ⬜ |
 
 표기: ⬜ 시작 전 / 🔄 진행 중 / ✅ 완료 + 날짜. 계획에 없던 작업은 `*(계획에 없던 작업)*`.
-M1 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md) 범위에서 그림). M2 ~ M3은 실시간 API만으로 되고, M4부터 seoul-transit 정적 데이터가 필요하다(정적 파일 형식은 M4 시작 때, [decisions/0002](decisions/0002-separate-repo.md) "아직 안 정한 것"). 3장 작업 목록은 그 단계에 들어갈 때 채운다.
+M2 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md) 범위에서 그림). M2 ~ M3은 실시간 API만으로 되고, M4부터 seoul-transit 정적 데이터가 필요하다(정적 파일 형식은 M4 시작 때, [decisions/0002](decisions/0002-separate-repo.md) "아직 안 정한 것"). 3장 작업 목록은 그 단계에 들어갈 때 채운다.
 
 ## 3. 단계별 작업과 완료 기준
 
@@ -45,7 +45,7 @@ M1 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [de
   - 한글이 섞인 줄의 오른쪽 테두리가 다른 줄과 같은 열에 선다(스크린샷 또는 사용자가 본 것)
   - 안 됐으면 무엇이 깨졌는지 증상과 함께 DEVLOG에 있고, 다음 스택이 `decisions/`에 있다
 
-### M1 · 화면 방향 · 목업 *(작업 목록은 제안)*
+### M1 · 화면 방향 · 목업
 - [x] 터미널 폰트 — D2Coding([DESIGN.md](DESIGN.md) 1장, 2026-12-12)
 - [x] 디자인 방향 한 문장 — M "내 길만 오려 낸 노선 띠 위에, 지금 탈 것 하나의 남은 분을 크게"([DESIGN.md](DESIGN.md) 2장, 2026-12-14)
 - [x] 화면 목록 · 이동 · 키 조작 — 화면 하나 + 겹창, 넓게 · 좁게 두 배치(DESIGN 3 · 4장, 2026-12-14)
