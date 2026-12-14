@@ -914,7 +914,7 @@ function sceneB(g, v) {
   paperB(g, 2, H - 2);
 }
 
-function emptyB(g, v) {
+function emptyB(g, v, noteFg) {
   const W = g.w, H = g.h, N = W < 100, P = PB, f = v.f;
   // 흐린 도시 노선망 — 아직 아무 길도 오려 내지 않은 종이
   const dim = c => mix(c, P.bg, 0.72);
@@ -982,7 +982,7 @@ function emptyB(g, v) {
   const ex = ['역 = "한빛" · 노선 = "2호선" · 방면 = "솔내"', '정류장 = "가람" · 노선 = "701"'];
   ex.forEach(l => { g.text(cx, y, '  ' + fit(l, cw - 2), { fg: P.mu, bg: P.bg }); y++; });
   y++;
-  g.text(cx, y, fit('예시 · 파일 이름 · 형식은 M2에서', cw), { fg: P.faint, bg: P.bg });
+  g.text(cx, y, fit('예시 · 파일 이름 · 형식은 M2에서', cw), { fg: noteFg || P.faint, bg: P.bg });
   g.text(2, H - 3, fit('적고 나서 r · 다시 읽음', W - 4), { fg: P.mu, bg: P.bg });
   g.hline(0, H - 2, W, '─', { fg: P.rule, bg: P.bg });
   keyline(g, 1, H - 1, { key: { fg: P.bg, bg: P.tx, b: 1 }, lab: { fg: P.mu, bg: P.bg } }, N ? 1 : 2);
@@ -2026,12 +2026,12 @@ function noteB(v, F, D) {
   if (F.loading) return ['노선 펴는 중 · 첫 응답 기다림', PB.mu];
   return null;
 }
-function headB(g, v, title) {
+function headB(g, v, title, clock) {
   const P = PB, W = g.w, h = hdr(v);
   g.fill(0, 0, W, 1, ' ', { bg: P.bg });
   let x = g.text(1, 0, '출근', { fg: P.tx, bg: P.bg, b: 1 });
   g.text(x, 0, ' · ' + title, { fg: P.mu, bg: P.bg });
-  g.rtext(W - 1, 0, (h.busy ? '갱신 중 · ' : '갱신 ') + h.clock + ' · 호출 ' + h.calls, { fg: h.busy ? P.tx : P.mu, bg: P.bg, b: h.busy });
+  g.rtext(W - 1, 0, (h.busy ? '갱신 중 · ' : '갱신 ') + (clock || h.clock) + ' · 호출 ' + h.calls, { fg: h.busy ? P.tx : P.mu, bg: P.bg, b: h.busy });
   g.hline(0, 1, W, '─', { fg: P.rule, bg: P.bg });
 }
 /* 1차 B의 늦음 갈림길(내 역에서 왼쪽으로 뻗는 세 갈래)을 그대로 */
@@ -2356,8 +2356,8 @@ function bigOf(v, F, D, sel, which) {
 function sceneM(g, v) {
   const W = g.w, H = g.h, N = W < 100, P = PB, F = flags(v), D = v.D1, D0 = v.D0, rf = v.rf;
   g.fill(0, 0, W, H, ' ', { bg: P.bg });
-  headB(g, v, '하나만 크게');
-  if (F.empty) return emptyB(g, v);
+  headB(g, v, '하나만 크게', F.errQ ? '08:12:30' : null);   // 한도를 다 써도 마지막 갱신 시각은 남긴다
+  if (F.empty) return emptyB(g, v, P.mu);
   const which = F.errKey ? ['T1', 'B1', 'B2'] : ['T1', 'B1', 'B2'];
   const items = F.loading ? 0 : F.late ? ALTS.length : which.length;
   g.items = items;
@@ -2458,7 +2458,7 @@ function sceneM(g, v) {
       let xx = g.text(3, y, c, { fg, bg: P.bg });
       if (m == null) { g.text(xx + 2, y, fit(s, W - xx - 4), { fg, bg: P.bg }); continue; }
       xx = g.text(xx + 2, y, LINE.short + '호선 ' + (F.errKey ? '--' : String(m).padStart(2) + '분'), { fg, bg: P.bg });
-      xx = g.text(xx + 1, y, fit('· ' + s, N ? 20 : 24), { fg, bg: P.bg });
+      xx = g.text(xx + 1, y, fit(F.errKey ? '· 모름' : '· ' + s, N ? 20 : 24), { fg, bg: P.bg });
       if (!N) g.text(46, y, '701 ' + String(b).padStart(2) + '분', { fg, bg: P.bg });
       else g.rtext(W - 2, y, '701 ' + b + '분', { fg, bg: P.bg });
       if (!N && F.late && m > LIMIT) g.text(60, y, '기준 넘음', { fg: mix(P.accent, P.bg, age * 0.35), bg: P.bg });
