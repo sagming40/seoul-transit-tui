@@ -82,7 +82,7 @@ M3 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [de
 **작업**
 - [x] 정하기 — 초 없으면 정거장 수, `http-client`, `route.local.json`([decisions/0004](decisions/0004-http-client-aeson.md), 2026-12-14)
 - [x] 의존성 넣기(사용자): `aeson` · `http-client` · `http-types` · `text` · `bytestring` · `time` · `directory`, 테스트용 `hspec`
-- [ ] `src/` · `test/`로 나누고 `Config`와 첫 테스트
+- [ ] `src/` · `test/`로 나누고 `Config`와 첫 테스트 — 나누기와 `.env` 읽기는 됐다(테스트 6건, 2026-12-14). 경로 파일 읽기가 남았다
 - [ ] `Arrival` — 지어낸 응답으로 해석 · 고르기 · 남은 시간 테스트
 - [ ] `Fetch` — 화면 없이 한 번 불러 한 줄 찍기
 - [ ] `View` · `Main` — 큰 분 · 기록 · 30초 갱신 · `r` `?` `q`

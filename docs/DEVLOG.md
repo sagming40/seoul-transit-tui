@@ -7,9 +7,138 @@
 | 항목 | 내용 |
 |---|---|
 | 단계 | M2 · 최소 판 (설계 확정, 2026-12-14) |
-| 진행 중 | `Config` — `.env` 읽기까지 됐다(테스트 6건). 다음은 같은 파일에 `route.local.json` 읽기(`parseRoute`)를 사용자가 친다 |
-| 다음에 할 일 | `parseRoute` → `Arrival`(응답 해석) → `Fetch` |
-| 기기별로 할 일 | 집 PC: Windows Terminal 글꼴이 D2Coding인지 확인. 노트북: GHCup(README "실행") · D2Coding 설치 |
+| 진행 중 | `Config` — `.env` 읽기까지 됐다(테스트 6건). 다음은 `route.local.json` 읽기(`parseRoute`) |
+| 다음에 할 일 | 아래 (4) "다음에 칠 코드"를 사용자가 친다 → `Arrival`(응답 해석) → `Fetch` |
+| 기기별로 할 일 | 집 PC: `git pull` → `parseRoute` 치기. 첫 `cabal test`는 패키지 빌드로 몇 분 걸린다. `.env` 넣기(`Fetch` 전), Windows Terminal 글꼴 D2Coding 확인. 노트북: GHCup(README "실행") · D2Coding 설치 |
+
+---
+
+## 2026-12-14 (4) · M2 첫 조각 — `.env` 읽기와 테스트 (회사 PC)
+
+### 한 일
+- 사용자가 `.cabal`을 library(`src/`) · executable(`app/`) · test-suite(`test/`)로 나누고 의존성을 넣었다.
+- 사용자가 `src/Config.hs`(`parseEnv` · `lookupKey`)와 `test/Spec.hs`를 쳤다. `cabal test` 6건 통과, `-Wall` 경고 0.
+- 회사 PC에 `.env`를 넣었다(사용자). 키 셋 모두 값이 있다(길이만 봤다).
+- 다음 조각 `parseRoute`는 Claude가 임시 폴더에서 돌려 봤다. 11건 통과. 저장소에는 아직 없다. 집 PC에서 이어 친다(사용자).
+
+### 막힌 것
+- 증상: VS Code Problems에 `src\Spec.hs` "Loading the module failed"가 남았다. 그 파일은 `src/`에 없다.
+- 원인: HLS가 옛 파일 위치를 기억한 것으로 본다 *(판단)*.
+- 해결: `Haskell: Restart Haskell LSP server`를 안내했다. 사라졌는지는 확인 못 했다.
+
+### 다음에 칠 코드 — `parseRoute` (집 PC)
+`route.local.json`을 읽는 함수다. 다 치면 "코드 검수!"로 부른다. 커밋되면 이 절의 코드는 지운다(원본은 코드).
+
+새로 나오는 것은 둘이다.
+- `Either`: `Maybe`에 실패 이유를 붙인 상자. 되면 `Right 값`, 안 되면 `Left 이유`다.
+- `instance FromJSON Route`: "Route는 JSON에서 이렇게 만든다"는 설명서. 중간에 `fail`이 나오면 전체가 `Left`가 된다.
+
+**1.** `src/Config.hs` 윗부분. 지금 코드:
+```haskell
+module Config (parseEnv, lookupKey) where
+
+import Data.Maybe
+```
+바꿀 코드:
+```haskell
+module Config (parseEnv, lookupKey, Route (..), parseRoute) where
+
+import Control.Monad (unless, when)
+import Data.Aeson (FromJSON (..), eitherDecodeStrictText, withObject, (.:))
+import Data.Maybe (mapMaybe)
+```
+
+**2.** `src/Config.hs` 맨 끝에 더한다. 경강선(`1081`) · 우이신설선(`1092`) · 서해선(`1093`) · 신림선(`1094`) · GTX-A(`1032`)는 뺐다. 필요하면 한 줄 더 넣는다.
+```haskell
+-- 내 길 하나: 역 · 노선 번호 · 방향
+data Route = Route
+  { station :: Text,
+    lineId :: Text,
+    direction :: Text
+  }
+  deriving (Eq, Show)
+
+instance FromJSON Route where
+  parseJSON = withObject "route" $ \o -> do
+    st <- o .: "station"
+    ln <- o .: "line"
+    dir <- o .: "direction"
+    -- 틀린 값은 여기서 막는다
+    when (T.null (T.strip st)) (fail "station 이 비어 있음")
+    unless (dir `elem` directions) (fail "direction 은 상행 · 하행 · 내선 · 외선 중 하나")
+    case lookup ln lineIds of
+      Nothing -> fail ("모르는 노선: " <> T.unpack ln)
+      Just i -> pure (Route (T.strip st) i dir)
+
+directions :: [Text]
+directions = ["상행", "하행", "내선", "외선"]
+
+-- 노선 이름 → 실시간 API의 subwayId
+lineIds :: [(Text, Text)]
+lineIds =
+  [ ("1호선", "1001"),
+    ("2호선", "1002"),
+    ("3호선", "1003"),
+    ("4호선", "1004"),
+    ("5호선", "1005"),
+    ("6호선", "1006"),
+    ("7호선", "1007"),
+    ("8호선", "1008"),
+    ("9호선", "1009"),
+    ("경의중앙선", "1063"),
+    ("공항철도", "1065"),
+    ("경춘선", "1067"),
+    ("수인분당선", "1075"),
+    ("신분당선", "1077")
+  ]
+
+-- 실패하면 Left 이유, 되면 Right 값
+parseRoute :: Text -> Either String Route
+parseRoute = eitherDecodeStrictText
+```
+
+**3.** `test/Spec.hs`. 지금 코드:
+```haskell
+import Config (lookupKey, parseEnv)
+```
+바꿀 코드:
+```haskell
+import Config (Route (..), lookupKey, parseEnv, parseRoute)
+import Data.Either (isLeft)
+```
+맨 끝에 더한다. `describe`는 위의 `describe`와 같은 칸에 맞춘다.
+```haskell
+  describe "parseRoute" $ do
+    it "노선 이름을 API 번호로 바꾼다" $
+      parseRoute "{\"station\":\"미르\",\"line\":\"2호선\",\"direction\":\"내선\"}"
+        `shouldBe` Right (Route "미르" "1002" "내선")
+    it "모르는 노선은 Left" $
+      parseRoute "{\"station\":\"미르\",\"line\":\"99호선\",\"direction\":\"상행\"}"
+        `shouldSatisfy` isLeft
+    it "틀린 방향은 Left" $
+      parseRoute "{\"station\":\"미르\",\"line\":\"2호선\",\"direction\":\"왼쪽\"}"
+        `shouldSatisfy` isLeft
+    it "빠진 칸은 Left" $
+      parseRoute "{\"station\":\"미르\"}" `shouldSatisfy` isLeft
+    it "JSON이 아니면 Left" $
+      parseRoute "역: 미르" `shouldSatisfy` isLeft
+```
+
+**4.** 돌린다. `11 examples, 0 failures`가 나오면 된다.
+```powershell
+chcp 65001
+cabal test --test-show-details=direct
+```
+
+### 이번 세션 커밋
+- `474d90d` docs: M1 닫음
+- `85e7fbc` docs: M2 설계 제안, 실시간 도착 데이터 확인
+- `f41e56a` · `36f0034` docs: M2 설계 확정(decisions/0004, PLAN · DESIGN · CLAUDE.md)
+- `f77a1a5` feat: .env 읽기와 첫 테스트
+
+### 다음에 할 일
+- `parseRoute`(위) → `Arrival`(응답 해석) → `Fetch`
+- seoul-transit `data-inventory` 5장에 (3)에서 알게 된 것(노선별 남은 초 유무 · 미래 수신 시각)을 옮긴다. 아직 안 했다.
 
 ---
 
