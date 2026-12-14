@@ -12,10 +12,11 @@
 - 스택 비교 원본은 stack-research `stacks/cli.md`다. 새로 조사한 칸은 거기로 돌려보낸다(전역 "스택 고를 때").
 
 - **제안을 확정으로 적지 않는다.** Claude가 추천한 것은 사용자가 OK할 때까지 decisions에 적지 않는다. PLAN에 적을 땐 "제안"으로 표시한다.
-- 지금 제안인 것: 라이브러리 `req` · `aeson` · `optparse-applicative`(decisions/0001 "아직 제안인 것").
+- HTTP `http-client` · JSON `aeson` · 경로 파일 `route.local.json` — [decisions/0004](docs/decisions/0004-http-client-aeson.md).
+- 지금 제안인 것: 명령줄 인자 `optparse-applicative`(decisions/0001 "아직 제안인 것").
 
 ## 데이터 다루는 규칙
-- **출퇴근 경로(역 · 정류장 · 노선)는 개인 정보라 커밋하지 않는다.** 로컬 설정 파일에만 두고 `.gitignore`에 넣는다. 파일 이름 · 형식은 *(제안 — M2에서 정한다)*.
+- **출퇴근 경로(역 · 정류장 · 노선)는 개인 정보라 커밋하지 않는다.** 로컬 설정 파일에만 두고 `.gitignore`에 넣는다. 파일은 `route.local.json`이다.
 - **키는 `.env`에만** 둔다. 이름은 seoul-transit과 같게 `SEOUL_SUBWAY_KEY`(지하철 실시간) · `SEOUL_KEY`(일반) · `DATA_GO_KR_KEY`(버스) *(제안)*. **키 값을 화면 · 파일 · 커밋 · 로그에 찍지 않는다.** 확인은 길이만 본다. `.env`는 기기마다 사용자가 직접 넣는다.
 - 서울 API는 `http://`다(`openapi.seoul.go.kr:8088` · `swopenapi.seoul.go.kr`, seoul-transit `scripts/seoulapi.py`). 키가 주소에 들어가므로 요청 주소를 그대로 로그에 남기지 않는다.
 - 지하철 실시간 키는 **하루 1,000회**이고 seoul-transit과 같은 키를 쓰면 한도를 나눠 쓴다. 실시간을 여러 번 부르는 작업 전에 몇 회 쓸지 먼저 말한다(30초 갱신이면 1시간에 120회).

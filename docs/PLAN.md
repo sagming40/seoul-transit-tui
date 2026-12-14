@@ -18,7 +18,7 @@ seoul-transit의 "출퇴근 판 + 대안"([seoul-transit decisions/0002](https:/
 | 준비 | GitHub 저장소 만들고 문서 세트 첫 커밋(`8110c4d`) *(계획에 없던 작업)* | ✅ 2026-12-12 |
 | M0 | 툴체인 설치 · brick이 Windows Terminal에서 도는지 | ✅ 2026-12-12 |
 | M1 | 화면 방향 · 목업 — 터미널 폰트부터, DESIGN.md · mockups 채택안 | ✅ 2026-12-14 |
-| M2 | 최소 판 — 역 하나의 지하철 실시간 도착. `.env` 읽기 · API 호출 · 30초 갱신 · 오류 · 한도 표시 *(제안 — 설계 중)* | 🔄 |
+| M2 | 최소 판 — 역 하나의 지하철 실시간 도착. `.env` 읽기 · API 호출 · 30초 갱신 · 오류 · 한도 표시 | 🔄 |
 | M3 | 내 경로 + 버스 실시간 — 로컬 설정 파일(커밋 안 함)의 역 · 정류장 여럿을 한 화면에 *(제안)* | ⬜ |
 | M4 | 대안 찾기 — seoul-transit 정적 파일로 근처 300m 다른 역 · 정류장 · 노선 *(제안)* | ⬜ |
 | M5 | 늦음 판단 — 단순 기준("도착까지 n분 넘음")으로 늦으면 대안을 앞에. 시간표 대조 연착 계산은 그 뒤 *(제안)* | ⬜ |
@@ -26,7 +26,7 @@ seoul-transit의 "출퇴근 판 + 대안"([seoul-transit decisions/0002](https:/
 | M7 | 매일 쓰기 — exe 빌드 · 실행 바로가기 · 하루 호출 수 지키기 · 오류에 안 죽기, 일주일 실제 출퇴근에 씀 *(제안)* | ⬜ |
 
 표기: ⬜ 시작 전 / 🔄 진행 중 / ✅ 완료 + 날짜. 계획에 없던 작업은 `*(계획에 없던 작업)*`.
-M2 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md) 범위에서 그림). M2 ~ M3은 실시간 API만으로 되고, M4부터 seoul-transit 정적 데이터가 필요하다(정적 파일 형식은 M4 시작 때, [decisions/0002](decisions/0002-separate-repo.md) "아직 안 정한 것"). 3장 작업 목록은 그 단계에 들어갈 때 채운다.
+M3 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md) 범위에서 그림). M2 ~ M3은 실시간 API만으로 되고, M4부터 seoul-transit 정적 데이터가 필요하다(정적 파일 형식은 M4 시작 때, [decisions/0002](decisions/0002-separate-repo.md) "아직 안 정한 것"). 3장 작업 목록은 그 단계에 들어갈 때 채운다.
 
 ## 3. 단계별 작업과 완료 기준
 
@@ -55,7 +55,7 @@ M2 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [de
 - **완료 기준**: DESIGN.md에 방향 · 화면 목록 · 색 · 키 · 상태별 문구가 있고, `mockups/`에 사용자가 고른 채택안이 있다
 - **미룬 것**(닫기 전 점검, 2026-12-14): 마우스 클릭 · 화면 타이머 · 기호 `○ ▼ ╍` 모양 확인 → M2, "지금 나가면 됨"에 역까지 걷는 시간 → M3, 대안을 세우는 순서 → M4
 
-### M2 · 최소 판 *(설계 · 작업 목록 모두 제안, 2026-12-14)*
+### M2 · 최소 판
 역 하나 · 노선 하나 · 방향 하나의 다음 열차를 진짜 데이터로 띄운다.
 
 **화면 범위**: 머리 줄 · 큰 분 · 메모 줄 · 기록 · 키 줄. 노선 띠 · 고를 것 한 줄 · 버스 띠 · 숫자 구르기는 M3, 갈림길은 M4 ~ M5. 띠에는 노선의 역 순서가 필요한데 도착 API는 주지 않는다.
@@ -80,6 +80,7 @@ M2 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [de
 - HTTP 예외는 그대로 찍지 않는다. 예외 글자에 요청 주소(키)가 들어 있다.
 
 **작업**
+- [x] 정하기 — 초 없으면 정거장 수, `http-client`, `route.local.json`([decisions/0004](decisions/0004-http-client-aeson.md), 2026-12-14)
 - [ ] 의존성 넣기(사용자): `aeson` · `http-client` · `http-types` · `text` · `bytestring` · `time` · `directory`, 테스트용 `hspec`
 - [ ] `src/` · `test/`로 나누고 `Config`와 첫 테스트
 - [ ] `Arrival` — 지어낸 응답으로 해석 · 고르기 · 남은 시간 테스트
