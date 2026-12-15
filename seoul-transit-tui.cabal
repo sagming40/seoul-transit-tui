@@ -12,7 +12,7 @@ common warnings
 
 library
     import:          warnings
-    exposed-modules: Config, Arrival, Fetch, Board
+    exposed-modules: Config, Arrival, Fetch, Board, View
     build-depends:
         base ^>=4.20.2.0,
         aeson ^>=2.3,
@@ -21,7 +21,9 @@ library
         http-client ^>=0.7,
         http-types ^>=0.12,
         text ^>=2.1,
-        time
+        time,
+        brick ^>=3.1,
+        vty ^>=6.7
     hs-source-dirs:   src
     default-language: GHC2021
 

@@ -11,6 +11,7 @@ import Data.Text (Text)
 import Data.Time (LocalTime, defaultTimeLocale, parseTimeOrError)
 import Fetch (FetchError (..), arrivalUrl, classify)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
+import View (bigRows, stopsAway)
 import Test.Hspec
 
 main :: IO ()
@@ -105,6 +106,11 @@ main = hspec $ do
       length (logLines (iterate (applyFetch t0 got) board0 !! 25)) `shouldBe` maxLog
     it "크게 볼 것은 첫 열차, 지금 시각 기준" $
       nextTrain b1 {now = clock "2026-12-15 08:00:20"} `shouldBe` Just (first, Seconds 40)
+  describe "View" $ do
+    it "큰 숫자는 켜진 점만 채우고 글자 사이는 2칸" $
+      take 2 (bigRows "12") `shouldBe` ["  ██    ██████", "████        ██"]
+    it "정거장 문구에서 숫자를 뽑는다" $
+      map stopsAway ["[3]번째 전역 (노량진)", "전역 진입", "미르 도착"] `shouldBe` [Just 3, Just 1, Nothing]
 
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime
