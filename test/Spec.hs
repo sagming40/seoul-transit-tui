@@ -3,6 +3,7 @@
 module Main (main) where
 
 import Arrival (Remaining(..), Reply (..), Train (..), parseReply, pickTrains, remaining)
+import Board (Board (..), LogLine (..), applyFetch, emptyBoard, maxLog, nextTrain)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
@@ -83,6 +84,27 @@ main = hspec $ do
     it "연결 실패는 NoConnection" $
       classify (HttpExceptionRequest defaultRequest (ConnectionFailure (toException (userError "끊김"))))
         `shouldBe` NoConnection
+  describe "Board" $ do
+    let t0 = clock "2026-12-15 08:00:00"
+        board0 = emptyBoard (Route "미르" "1002" "내선") t0
+        -- 순서를 뒤섞고 다른 노선 하나를 끼운 응답
+        got = Right (Trains [second, (mir 99 90) {trainLine = "1007"}, first])
+        first = (mir 99 60) {order = "01001성수0"}
+        second = (mir 99 300) {order = "02005성수0"}
+        b1 = applyFetch t0 got board0
+    it "받으면 내 열차만 먼저 오는 순으로" $
+      myTrains b1 `shouldBe` [first, second]
+    it "기록 맨 위에 앞 두 대 요약" $
+      logLines b1 `shouldBe` [LogLine t0 "1분 0초 · 5분 0초"]
+    it "실패해도 마지막 열차를 두고 까닭을 남긴다" $ do
+      let b2 = applyFetch t0 (Left Timeout) b1 {fetching = True}
+      (myTrains b2, problem b2, fetching b2) `shouldBe` ([first, second], Just "응답 없음 · 다시 시도", False)
+    it "다시 되면 까닭을 지운다" $
+      problem (applyFetch t0 got (applyFetch t0 (Left Timeout) b1)) `shouldBe` Nothing
+    it "기록은 최대 줄 수까지만" $
+      length (logLines (iterate (applyFetch t0 got) board0 !! 25)) `shouldBe` maxLog
+    it "크게 볼 것은 첫 열차, 지금 시각 기준" $
+      nextTrain b1 {now = clock "2026-12-15 08:00:20"} `shouldBe` Just (first, Seconds 40)
 
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime
@@ -90,7 +112,7 @@ clock = parseTimeOrError False defaultTimeLocale "%Y-%m-%d %H:%M:%S"
 
 -- 지어낸 열차. 코드와 초만 바꿔 쓴다
 mir :: Int -> Int -> Train
-mir cd sec = Train "1002" "내선" "성수행 - 미르방면" cd sec "미르 진입" "2026-12-15 08:00:00"
+mir cd sec = Train "1002" "내선" "성수행 - 미르방면" cd sec "미르 진입" "2026-12-15 08:00:00" ""
 
 trains :: [Train]
 trains =

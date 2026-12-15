@@ -18,7 +18,8 @@ data Train = Train
     arrivalCode :: Int, -- arvlCd (0 진입 · 1 도착 · 2 출발 · 99 운행 중 …)
     seconds :: Int,     -- barvlDt, 0이면 초 없음
     message :: Text,    -- arvlMsg2 (예: "2분 후", "[3]번째 전역")
-    receivedAt :: Text  -- recptnDt, 시각 계산은 B에서
+    receivedAt :: Text, -- recptnDt, 시각 계산은 B에서
+    order :: Text       -- ordkey, 방향 안 순번 (앞이 먼저 옴)
   }
   deriving (Eq, Show)
 
@@ -31,13 +32,15 @@ instance FromJSON Train where
     secText <- o .: "barvlDt"
     msg <- o .: "arvlMsg2"
     at <- o .: "recptnDt"
+    -- 없거나 null이면 빈 글자
+    od <- fromMaybe "" <$> o .:? "ordkey"
     -- 숫자도 글자로 온다. 코드가 숫자가 아니면 해석 실패
     cd <- case readInt cdText of
       Nothing -> fail ("arvlCd가 숫자가 아님: " <> T.unpack cdText)
       Just n -> pure n
     -- 초는 숫자가 아니면 "초 없음"(0)으로 본다
     let sec = fromMaybe 0 (readInt secText)
-    pure (Train ln ud hd cd sec msg at)
+    pure (Train ln ud hd cd sec msg at od)
 
 -- "120" → Just 120, "" · "abc" → Nothing
 readInt :: Text -> Maybe Int
