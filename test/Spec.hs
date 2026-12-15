@@ -2,7 +2,7 @@
 
 module Main (main) where
 
-import Arrival (Remaining(..), Reply (..), Train (..), parseReply, pickTrains, remaining)
+import Arrival (Remaining(..), Reply (..), Train (..), parseReply, pickTrains, remaining, isStale)
 import Board (Board (..), LogLine (..), applyFetch, emptyBoard, maxLog, nextTrain)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
@@ -111,6 +111,25 @@ main = hspec $ do
       take 2 (bigRows "12") `shouldBe` ["  ██    ██████", "████        ██"]
     it "정거장 문구에서 숫자를 뽑는다" $
       map stopsAway ["[3]번째 전역 (노량진)", "전역 진입", "미르 도착"] `shouldBe` [Just 3, Just 1, Nothing]
+  describe "낡은 정보" $ do
+    let t0 = clock "2026-12-15 08:00:00"
+        board0 = emptyBoard (Route "미르" "1002" "내선") t0
+        fresh = (mir 99 60) {receivedAt = "2026-12-15 07:58:30"} -- 1분 30초 전
+        old = (mir 1 0) {receivedAt = "2026-12-15 07:47:00"} -- 13분 전
+        older = (mir 1 0) {receivedAt = "2026-12-15 07:40:00"}
+    it "수신 시각이 3분 넘게 지나면 낡음" $
+      map (isStale t0) [fresh, (mir 1 0) {receivedAt = "2026-12-15 07:57:00"}, old]
+        `shouldBe` [False, False, True]
+    it "낡은 열차는 빼고 남은 것만" $ do
+      let b = applyFetch t0 (Right (Trains [old, fresh])) board0
+      (myTrains b, frozenAt b) `shouldBe` ([fresh], Nothing)
+    it "내 열차가 다 낡았으면 가장 새 수신 시각을 남긴다" $ do
+      let b = applyFetch t0 (Right (Trains [older, old])) board0
+      (myTrains b, frozenAt b, logLines b)
+        `shouldBe` ([], Just (clock "2026-12-15 07:47:00"), [LogLine t0 "실시간 멈춤 · 13분 전 정보뿐"])
+    it "새 정보가 오면 멈춤을 지운다" $ do
+      let b = applyFetch t0 (Right (Trains [fresh])) (applyFetch t0 (Right (Trains [old])) board0)
+      frozenAt b `shouldBe` Nothing
 
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime

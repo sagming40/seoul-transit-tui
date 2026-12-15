@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Arrival (Train (..), Reply (..), Remaining (..), parseReply, pickTrains, remaining) where
+module Arrival (Train (..), Reply (..), Remaining (..), parseReply, pickTrains, remaining, isStale, parseStamp) where
 
 import Config (Route (..))
 import Data.Aeson (FromJSON (..), eitherDecodeStrictText, withObject, (.:), (.:?))
@@ -99,3 +99,11 @@ remaining now t
 -- "2026-12-15 08:00:00" → LocalTime
 parseStamp :: Text -> Maybe LocalTime
 parseStamp = parseTimeM False defaultTimeLocale "%Y-%m-%d %H:%M:%S" . T.unpack
+
+
+-- 받은 시각보다 수신 시각이 3분(180초) 넘게 앞서면 낡은 정보
+-- (1호선은 떠난 열차가 "도착"으로 남아 온다)
+isStale :: LocalTime -> Train -> Bool
+isStale t train = case parseStamp (receivedAt train) of
+  Just at -> diffLocalTime t at > 180
+  Nothing -> False

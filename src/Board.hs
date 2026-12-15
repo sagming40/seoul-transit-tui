@@ -7,16 +7,18 @@ module Board
     applyFetch,
     nextTrain,
     remainText,
+    minutesSince,
     maxLog,
   )
 where
 
-import Arrival (Remaining (..), Reply (..), Train (..), pickTrains, remaining)
+import Arrival (Remaining (..), Reply (..), Train (..), isStale, parseStamp, pickTrains, remaining)
 import Config (Route)
-import Data.List (sortOn)
+import Data.List (partition, sortOn)
+import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Time (LocalTime)
+import Data.Time (LocalTime, diffLocalTime)
 import Fetch (FetchError (..))
 
 -- 기록 한 줄: 받은 시각과 요약
@@ -30,6 +32,7 @@ data Board = Board
     myTrains :: [Train], -- 마지막으로 받은 내 열차, 먼저 오는 순
     lastOk :: Maybe LocalTime, -- 마지막으로 받기가 된 시각
     problem :: Maybe Text, -- 마지막 받기가 실패했으면 그 까닭
+    frozenAt :: Maybe LocalTime, -- 내 열차가 다 낡았으면 그중 가장 새 수신 시각
     logLines :: [LogLine], -- 최신이 앞
     fetching :: Bool, -- 받는 중이면 r을 무시한다
     helpOpen :: Bool, -- ? 겹창
@@ -43,14 +46,19 @@ maxLog = 20
 
 -- 켠 직후: 받은 것 없음
 emptyBoard :: Route -> LocalTime -> Board
-emptyBoard r t = Board r t [] Nothing Nothing [] False False False
+emptyBoard r t = Board r t [] Nothing Nothing Nothing [] False False False
 
 -- 받기 결과 반영. 실패하면 열차는 그대로 두고 까닭만 남긴다
 applyFetch :: LocalTime -> Either FetchError Reply -> Board -> Board
 applyFetch t result b = case result of
   Right (Trains ts) ->
-    let mine = sortOn order (pickTrains (route b) ts)
-     in record (summary mine) b {myTrains = mine, lastOk = Just t, problem = Nothing}
+    -- 낡은 열차는 버린다. 다 낡았으면 "멈춤"으로 남긴다
+    let (old, fresh) = partition (isStale t) (pickTrains (route b) ts)
+        mine = sortOn order fresh
+        frozen = if null fresh then newest old else Nothing
+     in record
+          (summary mine frozen)
+          b {myTrains = mine, lastOk = Just t, problem = Nothing, frozenAt = frozen}
   Right (ApiError code msg) -> failed (code <> " " <> msg)
   Left err -> failed (errorText err)
   where
@@ -58,9 +66,14 @@ applyFetch t result b = case result of
     -- 기록 맨 앞에 한 줄 더하고, 받기가 끝났음을 표시
     record line b' =
       b' {logLines = take maxLog (LogLine t line : logLines b'), fetching = False}
-    -- 앞 두 대의 남은 시간
-    summary [] = "열차 없음"
-    summary ts = T.intercalate " · " (map (remainText . remaining t) (take 2 ts))
+    -- 가장 새 수신 시각. 없으면 Nothing
+    newest old = case mapMaybe (parseStamp . receivedAt) old of
+      [] -> Nothing
+      ats -> Just (maximum ats)
+    -- 기록 요약: 멈춤 · 열차 없음 · 앞 두 대의 남은 시간
+    summary _ (Just at) = "실시간 멈춤 · " <> tshow (minutesSince t at) <> "분 전 정보뿐"
+    summary [] Nothing = "열차 없음"
+    summary ts Nothing = T.intercalate " · " (map (remainText . remaining t) (take 2 ts))
 
 -- 크게 볼 것: 가장 먼저 오는 열차와 지금 기준 남은 시간
 nextTrain :: Board -> Maybe (Train, Remaining)
@@ -73,6 +86,10 @@ remainText :: Remaining -> Text
 remainText Here = "도착"
 remainText (Seconds s) = tshow (s `div` 60) <> "분 " <> tshow (s `mod` 60) <> "초"
 remainText (Stops msg) = msg
+
+-- at부터 t까지 지난 분 (내림)
+minutesSince :: LocalTime -> LocalTime -> Int
+minutesSince t at = floor (diffLocalTime t at / 60)
 
 -- 실패 까닭 → 메모체 문구 (키 · 주소는 들어 있지 않다)
 errorText :: FetchError -> Text

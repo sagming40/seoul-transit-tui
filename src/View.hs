@@ -3,7 +3,7 @@
 module View (drawBoard, theme, bigRows, stopsAway) where
 
 import Arrival (Remaining (..), Train (..))
-import Board (Board (..), LogLine (..), nextTrain, remainText)
+import Board (Board (..), LogLine (..), minutesSince, nextTrain, remainText)
 import Brick (AttrMap, AttrName, Padding (..), Widget, attrMap, attrName, fg, fill, hBox, on, padAll, padLeft, padTop, str, txt, vBox, withAttr)
 import Brick.Widgets.Border (border, hBorder)
 import Brick.Widgets.Center (centerLayer)
@@ -46,7 +46,7 @@ header b =
 -- 큰 분 + 옆에 노선 · 방면 · 남은 시간
 bigLine :: Board -> Widget ()
 bigLine b = case nextTrain b of
-  Nothing -> big faintA "--" "분" (if null (logLines b) then "" else "열차 없음")
+  Nothing -> big faintA "--" "분" side
   Just (t, r) -> case r of
     Here -> big textA "0" "분" (info t "도착")
     Seconds s -> big textA (show (s `div` 60)) "분" (info t (remainText r))
@@ -55,6 +55,11 @@ bigLine b = case nextTrain b of
       Nothing -> padLeft (Pad 2) (txt (info t msg))
   where
     info t rest = updown t <> " · " <> heading t <> "\n" <> rest
+    -- 열차가 없을 때 옆 설명
+    side = case frozenAt b of
+      Just _ -> "실시간 멈춤"
+      Nothing | null (logLines b) -> ""
+      Nothing -> "열차 없음"
 
 -- 큰 숫자, 그 옆에 단위, 그 옆에 설명
 big :: AttrName -> String -> Text -> Text -> Widget ()
@@ -66,11 +71,13 @@ big a s unit side =
         padLeft (Pad 4) (padTop (Pad 1) (withAttr dimA (txt side)))
       ]
 
--- 메모 한 줄. 실패가 있으면 그것을 분홍으로
+-- 메모 한 줄. 실패 · 실시간 멈춤이면 분홍으로
 memoLine :: Board -> Widget ()
-memoLine b = padLeft (Pad 2) $ case problem b of
-  Just why -> withAttr pinkA (txt why)
-  Nothing -> txt (memo b)
+memoLine b = padLeft (Pad 2) $ case (problem b, frozenAt b) of
+  (Just why, _) -> withAttr pinkA (txt why)
+  (Nothing, Just at) ->
+    withAttr pinkA (txt ("실시간이 " <> T.pack (show (minutesSince (now b) at)) <> "분째 안 바뀜 · 시간표 · 공지 확인"))
+  (Nothing, Nothing) -> txt (memo b)
 
 memo :: Board -> Text
 memo b = case nextTrain b of
