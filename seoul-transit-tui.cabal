@@ -37,6 +37,6 @@ test-suite spec
     import:           warnings
     type:             exitcode-stdio-1.0
     main-is:          Spec.hs
-    build-depends:    base ^>=4.20.2.0, seoul-transit-tui, hspec ^>=2.11, text ^>=2.1
+    build-depends:    base ^>=4.20.2.0, seoul-transit-tui, hspec ^>=2.11, text ^>=2.1, time
     hs-source-dirs:   test
     default-language: GHC2021

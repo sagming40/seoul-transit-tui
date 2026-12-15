@@ -1,12 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Arrival (Train (..), Reply (..), parseReply, pickTrains) where
+module Arrival (Train (..), Reply (..), Remaining (..), parseReply, pickTrains, remaining) where
 
 import Config (Route (..))
 import Data.Aeson (FromJSON (..), eitherDecodeStrictText, withObject, (.:), (.:?))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Time (LocalTime, defaultTimeLocale, diffLocalTime, parseTimeM)
 import Text.Read (readMaybe)
 
 -- 열차 1대: 응답 한 행에서 사용할 칸만
@@ -72,3 +73,26 @@ pickTrains route = filter mine
       trainLine t == lineId route
         && updown t == direction route
         && arrivalCode t /= 2
+
+-- 남은 시간: 셋 중 하나
+data Remaining
+  = Here -- 진입(0) · 도착(1)
+  | Seconds Int -- 남은 초, 받은 뒤 지난 만큼 뺀 값
+  | Stops Text -- 초가 없을 때 API 문구 (예: "[3]번째 전역")
+  deriving (Eq, Show)
+
+-- 지금 시각(한국) 기준 남은 시간. 코드를 초보다 먼저 본다
+remaining :: LocalTime -> Train -> Remaining
+remaining now t
+  | arrivalCode t `elem` [0, 1] = Here
+  | seconds t > 0 = Seconds (max 0 (seconds t - passed))
+  | otherwise = Stops (message t)
+  where
+    -- 받은 뒤 지난 초. 수신 시각이 미래이거나 못 읽으면 0
+    passed = case parseStamp (receivedAt t) of
+      Just at -> max 0 (floor (diffLocalTime now at))
+      Nothing -> 0
+
+-- "2026-12-15 08:00:00" → LocalTime
+parseStamp :: Text -> Maybe LocalTime
+parseStamp = parseTimeM False defaultTimeLocale "%Y-%m-%d %H:%M:%S" . T.unpack

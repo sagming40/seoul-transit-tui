@@ -2,10 +2,11 @@
 
 module Main (main) where
 
-import Arrival (Reply (..), Train (..), parseReply, pickTrains)
+import Arrival (Remaining(..), Reply (..), Train (..), parseReply, pickTrains, remaining)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Data.Either (isLeft)
 import Data.Text (Text)
+import Data.Time (LocalTime, defaultTimeLocale, parseTimeOrError)
 import Test.Hspec
 
 main :: IO ()
@@ -53,6 +54,26 @@ main = hspec $ do
   describe "pickTrains" $
     it "내 노선 · 방향만 남기고 출발(2)은 뺀다" $
       pickTrains (Route "미르" "1002" "내선") trains `shouldBe` [mir 99 120, mir 1 60]
+  describe "remaining" $ do
+    -- mir의 수신 시각은 08:00:00
+    it "도착(1)이면 초가 와도 여기" $
+      remaining (clock "2026-12-15 08:00:00") (mir 1 60) `shouldBe` Here
+    it "받은 뒤 지난 초만큼 뺀다" $
+      remaining (clock "2026-12-15 08:00:30") (mir 99 120) `shouldBe` Seconds 90
+    it "다 지나면 0초에서 멈춘다" $
+      remaining (clock "2026-12-15 08:05:00") (mir 99 120) `shouldBe` Seconds 0
+    it "초가 없으면 API 문구" $
+      remaining (clock "2026-12-15 08:00:30") ((mir 99 0) {message = "[3]번째 전역"})
+        `shouldBe` Stops "[3]번째 전역"
+    it "수신 시각이 미래면 빼지 않는다" $
+      remaining (clock "2026-12-15 07:59:00") (mir 99 120) `shouldBe` Seconds 120
+    it "자정을 넘겨도 지난 초를 센다" $
+      remaining (clock "2026-12-16 00:00:20") ((mir 99 120) {receivedAt = "2026-12-15 23:59:50"})
+        `shouldBe` Seconds 90
+
+-- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
+clock :: String -> LocalTime
+clock = parseTimeOrError False defaultTimeLocale "%Y-%m-%d %H:%M:%S"
 
 -- 지어낸 열차. 코드와 초만 바꿔 쓴다
 mir :: Int -> Int -> Train
