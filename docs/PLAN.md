@@ -24,9 +24,10 @@ seoul-transit의 "출퇴근 판 + 대안"([seoul-transit decisions/0002](https:/
 | M5 | 늦음 판단 — 단순 기준("도착까지 n분 넘음")으로 늦으면 대안을 앞에. 시간표 대조 연착 계산은 그 뒤 *(제안)* | ⬜ |
 | M6 | 이력 곁들이기 — 내 구간 시간대별 버스 혼잡 · 도로 속도 *(제안)* | ⬜ |
 | M7 | 매일 쓰기 — exe 빌드 · 실행 바로가기 · 하루 호출 수 지키기 · 오류에 안 죽기, 일주일 실제 출퇴근에 씀 *(제안)* | ⬜ |
+| M8 | 탄 열차 따라가기 — 탈 때 열차 하나를 고르면 그 열차 번호로 지금 위치와 연착(시간표 대비 몇 분)을 본다. 위치는 `realtimePosition`(같은 실시간 키), 연착은 M5의 시간표 대조를 쓴다 *(제안, 사용자 2026-12-15)* | ⬜ |
 
 표기: ⬜ 시작 전 / 🔄 진행 중 / ✅ 완료 + 날짜. 계획에 없던 작업은 `*(계획에 없던 작업)*`.
-M3 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md) 범위에서 그림). M2 ~ M3은 실시간 API만으로 되고, M4부터 seoul-transit 정적 데이터가 필요하다(정적 파일 형식은 M4 시작 때, [decisions/0002](decisions/0002-separate-repo.md) "아직 안 정한 것"). 3장 작업 목록은 그 단계에 들어갈 때 채운다.
+M3 ~ M8의 내용과 순서는 아직 제안이다. M8은 M5 뒤라는 것만 정했고 번호는 붙인 순서다(2026-12-12, seoul-transit [decisions/0002](https://github.com/sagming40/seoul-transit/blob/main/docs/decisions/0002-commute-board.md) 범위에서 그림). M2 ~ M3은 실시간 API만으로 되고, M4부터 seoul-transit 정적 데이터가 필요하다(정적 파일 형식은 M4 시작 때, [decisions/0002](decisions/0002-separate-repo.md) "아직 안 정한 것"). 3장 작업 목록은 그 단계에 들어갈 때 채운다.
 
 ## 3. 단계별 작업과 완료 기준
 
@@ -88,6 +89,7 @@ M3 ~ M7의 내용과 순서는 아직 제안이다(2026-12-12, seoul-transit [de
 - [ ] `View` · `Main` — 큰 분 · 기록 · 30초 갱신 · `r` `?` `q`
 - [ ] `Quota` · 상태별 화면(키 없음 · 한도 · 끊김 · 열차 없음) · 흐르는 메모
 - [ ] M1에서 미룬 것: 화면 타이머, 기호 `○ ▼ ╍` 모양, 마우스 클릭을 받을지
+- [ ] 큰 분 옆 열차 번호(DESIGN 3장). 도착 응답의 `btrainNo`를 `Train`에 더한다(2026-12-15 사용자 질문에서 빠진 것을 찾음)
 - **완료 기준**:
   - `cabal test`가 전부 통과한다(건수를 적는다). 아래 "따라가 본 경우"가 테스트에 있다
   - Windows Terminal에서 2분 켜 두면 기록이 30초마다 한 줄씩 늘고, 호출 수가 그만큼만 오른다
