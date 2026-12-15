@@ -19,7 +19,7 @@
 ```powershell
 cabal run
 ```
-지금은 화면 없이 지하철 실시간 도착을 한 번 불러 내 노선 · 방향 열차를 한 줄씩 찍고 끝난다(실시간 키 1회). 저장소 루트에 `.env`와 `route.local.json`이 있어야 한다. `route.local.json`은 개인 경로라 커밋하지 않는다.
+내 노선 · 방향의 다음 열차를 크게 띄우고 30초마다 다시 받는다(1시간 켜 두면 실시간 키 120회). `r` 지금 받기 · `?` 도움말 · `q` 두 번 끝내기. 저장소 루트에 `.env`와 `route.local.json`이 있어야 한다. `route.local.json`은 개인 경로라 커밋하지 않는다.
 ```json
 {"station":"역 이름","line":"2호선","direction":"내선"}
 ```

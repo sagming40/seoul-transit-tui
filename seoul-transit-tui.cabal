@@ -31,7 +31,7 @@ library
 executable seoul-transit-tui
     import:           warnings
     main-is:          Main.hs
-    build-depends:    base ^>=4.20.2.0, seoul-transit-tui, brick ^>=3.1, vty ^>=6.7, bytestring, text, time
+    build-depends:    base ^>=4.20.2.0, seoul-transit-tui, brick ^>=3.1, vty ^>=6.7, bytestring, text, time, mtl
     hs-source-dirs:   app
     default-language: GHC2021
 
