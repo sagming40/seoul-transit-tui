@@ -19,7 +19,11 @@
 ```powershell
 cabal run
 ```
-지금은 색을 확인하는 시험 화면만 뜬다. 아무 키나 누르면 끝난다.
+지금은 화면 없이 지하철 실시간 도착을 한 번 불러 내 노선 · 방향 열차를 한 줄씩 찍고 끝난다(실시간 키 1회). 저장소 루트에 `.env`와 `route.local.json`이 있어야 한다. `route.local.json`은 개인 경로라 커밋하지 않는다.
+```json
+{"station":"역 이름","line":"2호선","direction":"내선"}
+```
+`line`은 `src/Config.hs`의 노선 표에 있는 이름, `direction`은 상행 · 하행 · 내선 · 외선 중 하나다. 역 이름이 틀려도 API는 "열차 0대"와 같은 코드를 돌려줘서 "열차 없음"으로 나온다.
 
 테스트:
 ```powershell

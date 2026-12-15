@@ -4,9 +4,12 @@ module Main (main) where
 
 import Arrival (Remaining(..), Reply (..), Train (..), parseReply, pickTrains, remaining)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
+import Control.Exception (toException)
 import Data.Either (isLeft)
 import Data.Text (Text)
 import Data.Time (LocalTime, defaultTimeLocale, parseTimeOrError)
+import Fetch (FetchError (..), arrivalUrl, classify)
+import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
 import Test.Hspec
 
 main :: IO ()
@@ -70,6 +73,16 @@ main = hspec $ do
     it "자정을 넘겨도 지난 초를 센다" $
       remaining (clock "2026-12-16 00:00:20") ((mir 99 120) {receivedAt = "2026-12-15 23:59:50"})
         `shouldBe` Seconds 90
+  describe "arrivalUrl" $
+    it "역 이름을 UTF-8 %인코딩해 주소 끝에 붙인다" $
+      arrivalUrl "KEY" "서울"
+        `shouldBe` "http://swopenapi.seoul.go.kr/api/subway/KEY/json/realtimeStationArrival/0/40/%EC%84%9C%EC%9A%B8"
+  describe "classify" $ do
+    it "응답 시간 초과는 Timeout" $
+      classify (HttpExceptionRequest defaultRequest ResponseTimeout) `shouldBe` Timeout
+    it "연결 실패는 NoConnection" $
+      classify (HttpExceptionRequest defaultRequest (ConnectionFailure (toException (userError "끊김"))))
+        `shouldBe` NoConnection
 
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime

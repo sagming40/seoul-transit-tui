@@ -1,35 +1,48 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 module Main (main) where
 
-import Brick (Widget, raw, simpleMain, str, vBox, (<+>))
-import qualified Graphics.Vty as V -- V.를 붙여 쓴다
+import Arrival (Remaining (..), Reply (..), Train (..), pickTrains, remaining)
+import Config (Route (..), lookupKey, parseEnv, parseRoute)
+import Data.ByteString qualified as BS
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Text.IO qualified as TIO
+import Data.Time (LocalTime, getCurrentTime, hoursToTimeZone, utcToLocalTime)
+import Fetch (fetchArrivals, newClient)
+import System.Exit (die)
+import System.IO (hSetEncoding, stderr, stdout, utf8)
 
--- 적은 값 그대로 24Bit 색으로
-hex :: Int -> Int -> Int -> V.Color
-hex = V.linearColor
-
-bg :: V.Color
-bg = hex 0x0F 0x12 0x15
-
--- (이름, 색) 쌍의 목록
-colors :: [(String, V.Color)]
-colors =
-  [ ("bg     ", bg)
-  , ("text   ", hex 0xDD 0xE2 0xE7)
-  , ("dim    ", hex 0x82 0x8C 0x96)
-  , ("faint  ", hex 0x3A 0x42 0x4B)
-  , ("rule   ", hex 0x23 0x29 0x30)
-  , ("pink   ", hex 0xFF 0x4F 0x9A)
-  , ("line2  ", hex 0x00 0xA8 0x4D)
-  , ("bus    ", hex 0x00 0x68 0xB7)
-  , ("pink240", V.rgbColor (0xFF :: Int) 0x4F 0x9A) -- 비교용
-  ]
-
--- 한 줄 = 이름 + 색 칸 + 그 색 글자
-row :: (String, V.Color) -> Widget ()
-row (name, c) =
-  str (name ++ " ")
-    <+> raw (V.string (V.defAttr `V.withBackColor` c) (replicate 12 ' '))
-    <+> raw (V.string (V.defAttr `V.withForeColor` c `V.withBackColor` bg) " 3분 · 한빛 ◉ ━━▶ ")
-
+-- 화면 없이 한 번 불러 한 줄씩 찍는다 (M2 Fetch 확인용)
 main :: IO ()
-main = simpleMain (vBox (map row colors)) -- 쌍마다 row를 적용
+main = do
+  -- 콘솔 글자를 UTF-8로. 안 하면 Windows에서 CP949로 나간다
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
+  env <- parseEnv <$> readUtf8 ".env"
+  key <- maybe (die "SEOUL_SUBWAY_KEY가 비어 있음") pure (lookupKey "SEOUL_SUBWAY_KEY" env)
+  routeText <- readUtf8 "route.local.json"
+  route <- either (die . ("route.local.json: " <>)) pure (parseRoute routeText)
+  mgr <- newClient
+  result <- fetchArrivals mgr key (station route)
+  now <- utcToLocalTime (hoursToTimeZone 9) <$> getCurrentTime -- 한국 시각
+  case result of
+    Left err -> die ("받기 실패: " <> show err)
+    Right (ApiError code msg) -> die (T.unpack (code <> " " <> msg))
+    Right (Trains ts) -> case pickTrains route ts of
+      [] -> TIO.putStrLn "열차 없음"
+      mine -> mapM_ (TIO.putStrLn . describeTrain now) mine
+
+-- 파일을 UTF-8로 읽는다 (readFile은 Windows에서 CP949로 읽는다)
+readUtf8 :: FilePath -> IO Text
+readUtf8 path = TE.decodeUtf8Lenient <$> BS.readFile path
+
+-- 열차 한 대 → "성수행 - 미르방면 · 2분 10초"
+describeTrain :: LocalTime -> Train -> Text
+describeTrain now t = heading t <> " · " <> showRemaining (remaining now t)
+
+showRemaining :: Remaining -> Text
+showRemaining Here = "여기"
+showRemaining (Seconds s) = T.pack (show (s `div` 60)) <> "분 " <> T.pack (show (s `mod` 60)) <> "초"
+showRemaining (Stops msg) = msg
