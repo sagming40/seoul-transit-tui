@@ -2,8 +2,10 @@
 
 module Main (main) where
 
+import Arrival (Reply (..), Train (..), parseReply, pickTrains)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Data.Either (isLeft)
+import Data.Text (Text)
 import Test.Hspec
 
 main :: IO ()
@@ -37,3 +39,37 @@ main = hspec $ do
       parseRoute "{\"station\":\"미르\"}" `shouldSatisfy` isLeft
     it "JSON이 아니면 Left" $
       parseRoute "역: 미르" `shouldSatisfy` isLeft
+  describe "parseReply" $ do
+    it "정상 응답에서 열차를 읽고 숫자 글자를 Int로 바꾼다" $
+      parseReply okReply `shouldBe` Right (Trains [mir 99 120])
+    it "INFO-200은 열차 0대" $
+      parseReply "{\"status\":500,\"code\":\"INFO-200\",\"message\":\"없음\"}"
+        `shouldBe` Right (Trains [])
+    it "틀린 키(INFO-100)는 코드와 메시지를 그대로" $
+      parseReply "{\"status\":500,\"code\":\"INFO-100\",\"message\":\"인증키 오류\"}"
+        `shouldBe` Right (ApiError "INFO-100" "인증키 오류")
+    it "JSON이 아니면 Left" $
+      parseReply "<html>점검 중</html>" `shouldSatisfy` isLeft
+  describe "pickTrains" $
+    it "내 노선 · 방향만 남기고 출발(2)은 뺀다" $
+      pickTrains (Route "미르" "1002" "내선") trains `shouldBe` [mir 99 120, mir 1 60]
+
+-- 지어낸 열차. 코드와 초만 바꿔 쓴다
+mir :: Int -> Int -> Train
+mir cd sec = Train "1002" "내선" "성수행 - 미르방면" cd sec "미르 진입" "2026-12-15 08:00:00"
+
+trains :: [Train]
+trains =
+  [ mir 99 120,
+    mir 2 0, -- 떠난 열차
+    (mir 99 90) {updown = "외선"}, -- 반대 방향
+    (mir 99 90) {trainLine = "1007"}, -- 다른 노선
+    mir 1 60
+  ]
+
+okReply :: Text
+okReply =
+  "{\"errorMessage\":{\"status\":200,\"code\":\"INFO-000\",\"message\":\"정상\",\"total\":1},\
+  \\"realtimeArrivalList\":[{\"subwayId\":\"1002\",\"updnLine\":\"내선\",\
+  \\"trainLineNm\":\"성수행 - 미르방면\",\"statnNm\":\"미르\",\"arvlCd\":\"99\",\
+  \\"barvlDt\":\"120\",\"arvlMsg2\":\"미르 진입\",\"recptnDt\":\"2026-12-15 08:00:00\"}]}"

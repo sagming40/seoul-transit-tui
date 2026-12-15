@@ -12,7 +12,7 @@ common warnings
 
 library
     import:          warnings
-    exposed-modules: Config
+    exposed-modules: Config, Arrival
     build-depends:
         base ^>=4.20.2.0,
         aeson ^>=2.3,
