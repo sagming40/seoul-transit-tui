@@ -8,7 +8,8 @@ import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
 import Data.Text (Text)
-import Data.Time (LocalTime, defaultTimeLocale, parseTimeOrError)
+import Data.Time (LocalTime, defaultTimeLocale, fromGregorian, parseTimeOrError)
+import Quota (Quota (..), dailyLimit, isSpent, parseQuota, renderQuota, rollOver, spend)
 import Fetch (FetchError (..), arrivalUrl, classify)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
 import View (bigRows, stopsAway)
@@ -130,6 +131,23 @@ main = hspec $ do
     it "새 정보가 오면 멈춤을 지운다" $ do
       let b = applyFetch t0 (Right (Trains [fresh])) (applyFetch t0 (Right (Trains [old])) board0)
       frozenAt b `shouldBe` Nothing
+  describe "Quota" $ do
+    let d1 = fromGregorian 2026 12 16 -- 년 월 일 → Day
+        d2 = fromGregorian 2026 12 17
+    it "같은 날이면 그대로, 날짜가 바뀌면 0부터" $
+      map (\d -> rollOver d (Quota d1 37)) [d1, d2] `shouldBe` [Quota d1 37, Quota d2 0]
+    it "부를 때마다 하나씩 오른다" $
+      spend d1 (Quota d1 0) `shouldBe` Just (Quota d1 1)
+    it "999번째까지 쓰면 1000, 그다음은 막는다" $
+      (spend d1 (Quota d1 999), spend d1 (Quota d1 dailyLimit)) `shouldBe` (Just (Quota d1 1000), Nothing)
+    it "어제 다 썼어도 오늘은 새로 센다" $
+      spend d2 (Quota d1 dailyLimit) `shouldBe` Just (Quota d2 1)
+    it "한도에 닿았는지" $
+      map (isSpent . Quota d1) [999, 1000, 1200] `shouldBe` [False, True, True]
+    it "파일 글자로 갔다 와도 같다 · CRLF 괜찮음" $
+      (parseQuota (renderQuota (Quota d1 37)), parseQuota "2026-12-16 37\r\n") `shouldBe` (Just (Quota d1 37), Just (Quota d1 37))
+    it "틀린 글자 · 음수 · 빈 파일은 Nothing" $
+      map parseQuota ["2026-13-40 3", "2026-12-16 -1", "", "2026-12-16", "어제 3"] `shouldBe` replicate 5 Nothing
 
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime
