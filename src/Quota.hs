@@ -1,5 +1,6 @@
-module Quota (Quota (..), dailyLimit, rollOver, isSpent, spend, parseQuota, renderQuota) where
+module Quota (Quota (..), dailyLimit, rollOver, isSpent, spend, parseQuota, renderQuota, fromFile) where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time (Day)
@@ -45,3 +46,7 @@ parseQuota s = case T.words s of
 -- 값 → 파일 글자
 renderQuota :: Quota -> Text
 renderQuota q = T.pack (show (day q) <> " " <> show (used q))
+
+-- 파일 글자(파일이 없으면 Nothing) → 오늘 값. 없거나 틀리면 0부터
+fromFile :: Day -> Maybe Text -> Quota
+fromFile d s = rollOver d (fromMaybe (Quota d 0) (s >>= parseQuota))

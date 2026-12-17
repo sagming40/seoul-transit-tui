@@ -3,21 +3,23 @@
 module Main (main) where
 
 import Arrival (Reply)
-import Board (Board (..), applyFetch, emptyBoard)
+import Board (Board (..), applyFetch, applySpent, applyStart, emptyBoard)
 import Brick (App (..), BrickEvent (..), EventM, customMainWithDefaultVty, halt, neverShowCursor)
 import Brick.BChan (BChan, newBChan, writeBChan)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Concurrent (forkIO, threadDelay)
 import Control.Concurrent.MVar (MVar, newEmptyMVar, takeMVar, tryPutMVar)
+import Control.Exception (IOException, try)
 import Control.Monad (forever, void)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State (get, modify, put)
 import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Data.Text.Encoding qualified as TE
-import Data.Time (LocalTime, getCurrentTime, hoursToTimeZone, utcToLocalTime)
+import Data.Time (Day, LocalTime (..), getCurrentTime, hoursToTimeZone, utcToLocalTime)
 import Fetch (FetchError, fetchArrivals, newClient)
 import Graphics.Vty qualified as V
+import Quota (Quota (..), fromFile, renderQuota, spend)
 import System.Exit (die)
 import System.Timeout (timeout)
 import View (drawBoard, theme)
@@ -25,7 +27,8 @@ import View (drawBoard, theme)
 -- 일꾼이 화면에 보내는 일
 data Event
   = Tick LocalTime -- 1초마다 지금 시각
-  | Started -- 받기 시작
+  | Started Int -- 받기 시작, 금일 호출 횟수
+  | Spent LocalTime Int -- 한도에 닿아 호출하지 않음, 그 시각과 금일 호출 횟수
   | Got LocalTime (Either FetchError Reply) -- 받기 끝, 그 시각과 결과
 
 main :: IO ()
@@ -42,14 +45,34 @@ main = do
   _ <- forkIO (forever (threadDelay 1000000 >> koreaNow >>= writeBChan chan . Tick))
   void (customMainWithDefaultVty (Just chan) (app poke) (emptyBoard route t0))
 
--- 받기 일꾼: 부르고 → 결과 보내고 → 30초 또는 r 신호까지 기다린다
+-- 받기 일꾼: 호출 수를 세고 → 결과 보내고 → 30초 또는 r 신호까지 기다린다
 fetchLoop :: BChan Event -> MVar () -> IO (Either FetchError Reply) -> IO ()
 fetchLoop chan poke fetch = forever $ do
-  writeBChan chan Started
-  result <- fetch
   t <- koreaNow
-  writeBChan chan (Got t result)
+  q <- loadQuota (localDay t) -- 매번 파일에서 읽는다 (다른 창에서 사용한 것까지)
+  case spend (localDay t) q of
+    Nothing -> writeBChan chan (Spent t (used q))
+    Just q' -> do
+      saveQuota q' -- 부르기 전에 올린다
+      writeBChan chan (Started (used q'))
+      result <- fetch
+      t' <- koreaNow
+      writeBChan chan (Got t' result)
   void (timeout 30000000 (takeMVar poke))
+
+-- 호출 수 파일 ─ *.local.* 이라 commit 되지 않는다
+quotaFile :: FilePath
+quotaFile = "quota.local.txt"
+
+-- 파일이 없거나 읽지 못하면 오늘 0부터
+loadQuota :: Day -> IO Quota
+loadQuota d = do
+  r <- try @IOException (readUtf8 quotaFile) -- 예외 → Left
+  pure (fromFile d (either (const Nothing) Just r))
+
+-- 파일에 쓰지 못해도 넘어간다 (예외로 일꾼이 죽으면 화면이 멈춘다)
+saveQuota :: Quota -> IO ()
+saveQuota q = void (try @IOException (BS.writeFile quotaFile (TE.encodeUtf8 (renderQuota q))))
 
 app :: MVar () -> App Board Event ()
 app poke =
@@ -64,7 +87,8 @@ app poke =
 -- 이벤트 → 판 바꾸기. 계산은 Board 함수가 한다
 handle :: MVar () -> BrickEvent () Event -> EventM () Board ()
 handle _ (AppEvent (Tick t)) = modify (\b -> b {now = t})
-handle _ (AppEvent Started) = modify (\b -> b {fetching = True})
+handle _ (AppEvent (Started n)) = modify (applyStart n)
+handle _ (AppEvent (Spent t n)) = modify (applySpent t n)
 handle _ (AppEvent (Got t r)) = modify (applyFetch t r)
 handle poke (VtyEvent (V.EvKey k _)) = do
   b <- get

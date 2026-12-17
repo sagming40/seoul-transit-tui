@@ -5,6 +5,8 @@ module Board
     LogLine (..),
     emptyBoard,
     applyFetch,
+    applyStart,
+    applySpent,
     nextTrain,
     remainText,
     minutesSince,
@@ -20,6 +22,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time (LocalTime, diffLocalTime)
 import Fetch (FetchError (..))
+import Quota (dailyLimit)
 
 -- 기록 한 줄: 받은 시각과 요약
 data LogLine = LogLine LocalTime Text
@@ -36,7 +39,8 @@ data Board = Board
     logLines :: [LogLine], -- 최신이 앞
     fetching :: Bool, -- 받는 중이면 r을 무시한다
     helpOpen :: Bool, -- ? 겹창
-    quitArmed :: Bool -- q를 한 번 눌렀음
+    quitArmed :: Bool, -- q를 한 번 눌렀음
+    calls :: Int -- 금일 호출 횟수 (this App · this Devices)
   }
   deriving (Eq, Show)
 
@@ -46,7 +50,18 @@ maxLog = 20
 
 -- 켠 직후: 받은 것 없음
 emptyBoard :: Route -> LocalTime -> Board
-emptyBoard r t = Board r t [] Nothing Nothing Nothing [] False False False
+emptyBoard r t = Board r t [] Nothing Nothing Nothing [] False False False 0
+
+-- 받기 시작: 받는 중 표시와 금일 호출 횟수
+applyStart :: Int -> Board -> Board
+applyStart n b = b {fetching = True, calls = n}
+
+-- 호출 한도에 닿아 부르지 않았다. 열차는 그대로 두고 까닭만 남긴다
+applySpent :: LocalTime -> Int -> Board -> Board
+applySpent t n b =
+  b {problem = Just why, logLines = take maxLog (LogLine t why : logLines b), fetching = False, calls = n}
+  where
+    why = "오늘 " <> tshow n <> "/" <> tshow dailyLimit <> " 호출 한도 초과 · 자정에 갱신"
 
 -- 받기 결과 반영. 실패하면 열차는 그대로 두고 까닭만 남긴다
 applyFetch :: LocalTime -> Either FetchError Reply -> Board -> Board

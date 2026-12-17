@@ -2,18 +2,18 @@
 
 module Main (main) where
 
-import Arrival (Remaining(..), Reply (..), Train (..), parseReply, pickTrains, remaining, isStale)
-import Board (Board (..), LogLine (..), applyFetch, emptyBoard, maxLog, nextTrain)
+import Arrival (Remaining (..), Reply (..), Train (..), isStale, parseReply, pickTrains, remaining)
+import Board (Board (..), LogLine (..), applyFetch, applySpent, applyStart, emptyBoard, maxLog, nextTrain)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
 import Data.Text (Text)
 import Data.Time (LocalTime, defaultTimeLocale, fromGregorian, parseTimeOrError)
-import Quota (Quota (..), dailyLimit, isSpent, parseQuota, renderQuota, rollOver, spend)
 import Fetch (FetchError (..), arrivalUrl, classify)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
-import View (bigRows, stopsAway)
+import Quota (Quota (..), dailyLimit, fromFile, isSpent, parseQuota, renderQuota, rollOver, spend)
 import Test.Hspec
+import View (bigRows, stopsAway)
 
 main :: IO ()
 main = hspec $ do
@@ -148,6 +148,20 @@ main = hspec $ do
       (parseQuota (renderQuota (Quota d1 37)), parseQuota "2026-12-16 37\r\n") `shouldBe` (Just (Quota d1 37), Just (Quota d1 37))
     it "틀린 글자 · 음수 · 빈 파일은 Nothing" $
       map parseQuota ["2026-13-40 3", "2026-12-16 -1", "", "2026-12-16", "어제 3"] `shouldBe` replicate 5 Nothing
+    it "파일이 없거나 망가졌으면 오늘 0부터" $
+      map (fromFile d2) [Nothing, Just "망가짐"] `shouldBe` [Quota d2 0, Quota d2 0]
+    it "파일이 어제 것이면 0, 오늘 것이면 그대로" $
+      map (fromFile d2 . Just) ["2026-12-16 999", "2026-12-17 37"] `shouldBe` [Quota d2 0, Quota d2 37]
+  describe "Board 호출 수" $ do
+    let t0 = clock "2026-12-15 08:00:00"
+        board0 = emptyBoard (Route "미르" "1002" "내선") t0
+        b1 = applyFetch t0 (Right (Trains [mir 99 60])) board0
+    it "받기 시작하면 받는 중과 오늘 부른 수" $
+      (fetching (applyStart 37 board0), calls (applyStart 37 board0)) `shouldBe` (True, 37)
+    it "한도면 열차는 두고 까닭 · 기록을 남긴다" $ do
+      let b2 = applySpent t0 1000 b1
+      (myTrains b2, problem b2, take 1 (logLines b2), fetching b2)
+        `shouldBe` (myTrains b1, Just "오늘 1000/1000 호출 한도 초과 · 자정에 갱신", [LogLine t0 "오늘 1000/1000 호출 한도 초과 · 자정에 갱신"], False)
 
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime

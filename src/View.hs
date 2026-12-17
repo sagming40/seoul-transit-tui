@@ -32,15 +32,16 @@ mainLayer b =
       keyLine b
     ]
 
--- 머리 줄: 왼쪽 제목, 오른쪽 갱신 시각
+-- 머리 줄: 왼쪽 제목, 오른쪽 갱신 시각. 금일 호출 횟수
 header :: Board -> Widget ()
 header b =
   hBox
     [ txt "출근 · 하나만 크게",
-      padLeft Max (withAttr dimA (txt (updated <> busy)))
+      padLeft Max (withAttr dimA (txt (updated <> today <> busy)))
     ]
   where
     updated = maybe "아직 없음" (\t -> clock t <> " 갱신") (lastOk b)
+    today = " · 오늘 " <> T.pack (show (calls b)) <> "회"
     busy = if fetching b then " · 받는 중" else ""
 
 -- 큰 분 + 옆에 노선 · 방면 · 남은 시간
