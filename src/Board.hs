@@ -61,7 +61,7 @@ applySpent :: LocalTime -> Int -> Board -> Board
 applySpent t n b =
   b {problem = Just why, logLines = take maxLog (LogLine t why : logLines b), fetching = False, calls = n}
   where
-    why = "오늘 " <> tshow n <> "/" <> tshow dailyLimit <> " 호출 한도 초과 · 자정에 갱신"
+    why = "금일 " <> tshow n <> "/" <> tshow dailyLimit <> " 호출 한도 초과 · 금일 자정 갱신"
 
 -- 받기 결과 반영. 실패하면 열차는 그대로 두고 까닭만 남긴다
 applyFetch :: LocalTime -> Either FetchError Reply -> Board -> Board
@@ -109,7 +109,7 @@ minutesSince t at = floor (diffLocalTime t at / 60)
 -- 실패 까닭 → 메모체 문구 (키 · 주소는 들어 있지 않다)
 errorText :: FetchError -> Text
 errorText Timeout = "응답 없음 · 다시 시도"
-errorText NoConnection = "연결 끊김 · 다시 붙는 중"
+errorText NoConnection = "연결 끊김 · 다시 연결 중"
 errorText (BadStatus n) = "HTTP " <> tshow n <> " · 다시 시도"
 errorText NotJson = "응답 모양이 낯섦 · 다시 시도"
 errorText OtherHttp = "받기 실패 · 다시 시도"

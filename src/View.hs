@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module View (drawBoard, theme, bigRows, stopsAway) where
+module View (drawBoard, theme, bigRows, stopsAway, problemLine) where
 
 import Arrival (Remaining (..), Train (..))
 import Board (Board (..), LogLine (..), minutesSince, nextTrain, remainText)
@@ -8,6 +8,7 @@ import Brick (AttrMap, AttrName, Padding (..), Widget, attrMap, attrName, fg, fi
 import Brick.Widgets.Border (border, hBorder)
 import Brick.Widgets.Center (centerLayer)
 import Data.Char (isDigit)
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time (LocalTime, defaultTimeLocale, formatTime)
@@ -41,7 +42,7 @@ header b =
     ]
   where
     updated = maybe "아직 없음" (\t -> clock t <> " 갱신") (lastOk b)
-    today = " · 오늘 " <> T.pack (show (calls b)) <> "회"
+    today = " · 금일 " <> T.pack (show (calls b)) <> "회"
     busy = if fetching b then " · 받는 중" else ""
 
 -- 큰 분 + 옆에 노선 · 방면 · 남은 시간
@@ -49,12 +50,14 @@ bigLine :: Board -> Widget ()
 bigLine b = case nextTrain b of
   Nothing -> big faintA "--" "분" side
   Just (t, r) -> case r of
-    Here -> big textA "0" "분" (info t "도착")
-    Seconds s -> big textA (show (s `div` 60)) "분" (info t (remainText r))
+    Here -> big a "0" "분" (info t "도착")
+    Seconds s -> big a (show (s `div` 60)) "분" (info t (remainText r))
     Stops msg -> case stopsAway msg of
-      Just n -> big textA (show n) "정거장 전" (info t msg)
+      Just n -> big a (show n) "정거장 전" (info t msg)
       Nothing -> padLeft (Pad 2) (txt (info t msg))
   where
+    -- 마지막 받기가 실패했으면 큰 분(minutes)을 흐리게 (지난 값)
+    a = if isJust (problem b) then dimA else textA
     info t rest = updown t <> " · " <> heading t <> "\n" <> rest
     -- 열차가 없을 때 옆 설명
     side = case frozenAt b of
@@ -74,11 +77,19 @@ big a s unit side =
 
 -- 메모 한 줄. 실패 · 실시간 멈춤이면 분홍으로
 memoLine :: Board -> Widget ()
-memoLine b = padLeft (Pad 2) $ case (problem b, frozenAt b) of
-  (Just why, _) -> withAttr pinkA (txt why)
+memoLine b = padLeft (Pad 2) $ case (problemLine b, frozenAt b) of
+  (Just line, _) -> withAttr pinkA (txt line)
   (Nothing, Just at) ->
     withAttr pinkA (txt ("실시간이 " <> T.pack (show (minutesSince (now b) at)) <> "분째 안 바뀜 · 시간표 · 공지 확인"))
   (Nothing, Nothing) -> txt (memo b)
+
+-- 실패한 이유 + 보이는 값이 언제 것인지 ─ 실패가 아닌 경우에는 Nothing
+problemLine :: Board -> Maybe Text
+problemLine b = fmap withBasis (problem b)
+  where
+    withBasis why = case (myTrains b, lastOk b) of
+      (_ : _, Just t) -> why <> " · " <> clock t <> " 기준"
+      _ -> why -- 보여 줄 지난 값이 없으면 이유만
 
 memo :: Board -> Text
 memo b = case nextTrain b of

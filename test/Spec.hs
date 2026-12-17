@@ -13,7 +13,7 @@ import Fetch (FetchError (..), arrivalUrl, classify)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
 import Quota (Quota (..), dailyLimit, fromFile, isSpent, parseQuota, renderQuota, rollOver, spend)
 import Test.Hspec
-import View (bigRows, stopsAway)
+import View (bigRows, problemLine, stopsAway)
 
 main :: IO ()
 main = hspec $ do
@@ -107,6 +107,12 @@ main = hspec $ do
       length (logLines (iterate (applyFetch t0 got) board0 !! 25)) `shouldBe` maxLog
     it "크게 볼 것은 첫 열차, 지금 시각 기준" $
       nextTrain b1 {now = clock "2026-12-15 08:00:20"} `shouldBe` Just (first, Seconds 40)
+    it "실패하면 메모에 이유와 언제 기준인지" $
+      problemLine (applyFetch (clock "2026-12-15 08:00:30") (Left Timeout) b1)
+        `shouldBe` Just "응답 없음 · 다시 시도 · 08:00:00 기준"
+    it "지난 값이 없으면 이유만, 실패가 아니면 Nothing" $
+      (problemLine (applyFetch t0 (Left Timeout) board0), problemLine b1)
+        `shouldBe` (Just "응답 없음 · 다시 시도", Nothing)
   describe "View" $ do
     it "큰 숫자는 켜진 점만 채우고 글자 사이는 2칸" $
       take 2 (bigRows "12") `shouldBe` ["  ██    ██████", "████        ██"]
@@ -161,7 +167,7 @@ main = hspec $ do
     it "한도면 열차는 두고 까닭 · 기록을 남긴다" $ do
       let b2 = applySpent t0 1000 b1
       (myTrains b2, problem b2, take 1 (logLines b2), fetching b2)
-        `shouldBe` (myTrains b1, Just "오늘 1000/1000 호출 한도 초과 · 자정에 갱신", [LogLine t0 "오늘 1000/1000 호출 한도 초과 · 자정에 갱신"], False)
+        `shouldBe` (myTrains b1, Just "금일 1000/1000 호출 한도 초과 · 금일 자정 갱신", [LogLine t0 "금일 1000/1000 호출 한도 초과 · 금일 자정 갱신"], False)
 
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime
