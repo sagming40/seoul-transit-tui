@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module View (drawBoard, theme, bigRows, stopsAway, problemLine) where
+module View (drawBoard, theme, bigRows, stopsAway, problemLine, emptySide) where
 
 import Arrival (Remaining (..), Train (..))
 import Board (Board (..), LogLine (..), minutesSince, nextTrain, remainText)
@@ -48,7 +48,7 @@ header b =
 -- 큰 분 + 옆에 노선 · 방면 · 남은 시간
 bigLine :: Board -> Widget ()
 bigLine b = case nextTrain b of
-  Nothing -> big faintA "--" "분" side
+  Nothing -> big faintA "--" "분" (emptySide b)
   Just (t, r) -> case r of
     Here -> big a "0" "분" (info t "도착")
     Seconds s -> big a (show (s `div` 60)) "분" (info t (remainText r))
@@ -59,11 +59,13 @@ bigLine b = case nextTrain b of
     -- 마지막 받기가 실패했으면 큰 분(minutes)을 흐리게 (지난 값)
     a = if isJust (problem b) then dimA else textA
     info t rest = updown t <> " · " <> heading t <> "\n" <> rest
-    -- 열차가 없을 때 옆 설명
-    side = case frozenAt b of
-      Just _ -> "실시간 멈춤"
-      Nothing | null (logLines b) -> ""
-      Nothing -> "열차 없음"
+
+-- 보여 줄 열차가 없을 때 큰 분 옆 설명
+emptySide :: Board -> Text
+emptySide b = case (lastOk b, frozenAt b) of
+  (Nothing, _) -> "" -- 한 번도 받지 못했으면 존재여부를 알 수 없다
+  (_, Just _) -> "실시간 멈춤"
+  _ -> "열차 없음"
 
 -- 큰 숫자, 그 옆에 단위, 그 옆에 설명
 big :: AttrName -> String -> Text -> Text -> Widget ()

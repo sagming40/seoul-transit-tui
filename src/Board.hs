@@ -7,6 +7,7 @@ module Board
     applyFetch,
     applyStart,
     applySpent,
+    canRefresh,
     nextTrain,
     remainText,
     minutesSince,
@@ -51,6 +52,12 @@ maxLog = 20
 -- 켠 직후: 받은 것 없음
 emptyBoard :: Route -> LocalTime -> Board
 emptyBoard r t = Board r t [] Nothing Nothing Nothing [] False False False 0
+
+-- r을 받아 줄지: 받는 중이 아닌, 마지막 기록에서 5초가 지났을 경우에만
+canRefresh :: Board -> Bool
+canRefresh b = case logLines b of
+  [] -> False -- 켜자마자 첫 받기가 이미 나갔다
+  LogLine t _ : _ -> not (fetching b) && diffLocalTime (now b) t >= 5
 
 -- 받기 시작: 받는 중 표시와 금일 호출 횟수
 applyStart :: Int -> Board -> Board

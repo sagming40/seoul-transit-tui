@@ -3,7 +3,7 @@
 module Main (main) where
 
 import Arrival (Remaining (..), Reply (..), Train (..), isStale, parseReply, pickTrains, remaining)
-import Board (Board (..), LogLine (..), applyFetch, applySpent, applyStart, emptyBoard, maxLog, nextTrain)
+import Board (Board (..), LogLine (..), applyFetch, applySpent, applyStart, canRefresh, emptyBoard, maxLog, nextTrain)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
@@ -13,7 +13,7 @@ import Fetch (FetchError (..), arrivalUrl, classify)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
 import Quota (Quota (..), dailyLimit, fromFile, isSpent, parseQuota, renderQuota, rollOver, spend)
 import Test.Hspec
-import View (bigRows, problemLine, stopsAway)
+import View (bigRows, emptySide, problemLine, stopsAway)
 
 main :: IO ()
 main = hspec $ do
@@ -113,11 +113,24 @@ main = hspec $ do
     it "지난 값이 없으면 이유만, 실패가 아니면 Nothing" $
       (problemLine (applyFetch t0 (Left Timeout) board0), problemLine b1)
         `shouldBe` (Just "응답 없음 · 다시 시도", Nothing)
+    it "r은 마지막 기록에서 5초 지나야, 받는 중이면 안 받음" $ do
+      let at s = b1 {now = clock s}
+          later = at "2026-12-15 08:00:05"
+      map canRefresh [board0, at "2026-12-15 08:00:04", later, later {fetching = True}]
+        `shouldBe` [False, False, True, False]
+    it "한도 · 실패 뒤에도 5초는 쉰다" $
+      map (canRefresh . (\f -> f board0)) [applySpent t0 1000, applyFetch t0 (Left Timeout)]
+        `shouldBe` [False, False]
   describe "View" $ do
     it "큰 숫자는 켜진 점만 채우고 글자 사이는 2칸" $
       take 2 (bigRows "12") `shouldBe` ["  ██    ██████", "████        ██"]
     it "정거장 문구에서 숫자를 뽑는다" $
       map stopsAway ["[3]번째 전역 (노량진)", "전역 진입", "미르 도착"] `shouldBe` [Just 3, Just 1, Nothing]
+    it "한 번도 받지 못했으면 빈칸, 받았는데 없으면 열차 없음" $ do
+      let t0 = clock "2026-12-15 08:00:00"
+          board0 = emptyBoard (Route "미르" "1002" "내선") t0
+      map emptySide [board0, applySpent t0 1000 board0, applyFetch t0 (Left Timeout) board0, applyFetch t0 (Right (Trains [])) board0]
+        `shouldBe` ["", "", "", "열차 없음"]
   describe "낡은 정보" $ do
     let t0 = clock "2026-12-15 08:00:00"
         board0 = emptyBoard (Route "미르" "1002" "내선") t0

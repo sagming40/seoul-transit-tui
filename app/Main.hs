@@ -3,7 +3,7 @@
 module Main (main) where
 
 import Arrival (Reply)
-import Board (Board (..), applyFetch, applySpent, applyStart, emptyBoard)
+import Board (Board (..), applyFetch, applySpent, applyStart, canRefresh, emptyBoard)
 import Brick (App (..), BrickEvent (..), EventM, customMainWithDefaultVty, halt, neverShowCursor)
 import Brick.BChan (BChan, newBChan, writeBChan)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
@@ -97,9 +97,9 @@ handle poke (VtyEvent (V.EvKey k _)) = do
   case k of
     V.KChar 'q' | quitArmed b -> halt
     V.KChar 'q' -> put b' {quitArmed = True}
-    V.KChar 'r' | not (fetching b) -> do
-      put b'
-      liftIO (void (tryPutMVar poke ())) -- 받는 중이면 무시
+    V.KChar 'r' | canRefresh b -> do
+      put b' {fetching = True} -- 일꾼이 답하기 전에 또 눌러도 막힌다
+      liftIO (void (tryPutMVar poke ()))
     V.KChar '?' -> put b' {helpOpen = not (helpOpen b)}
     V.KEsc -> put b' {helpOpen = False}
     _ -> put b'
