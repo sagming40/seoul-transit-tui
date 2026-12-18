@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module View (drawBoard, theme, bigRows, stopsAway, problemLine, emptySide) where
+module View (drawBoard, theme, bigRows, stopsAway, problemLine, emptySide, trainTitle) where
 
 import Arrival (Remaining (..), Train (..))
 import Board (Board (..), LogLine (..), minutesSince, nextTrain, remainText)
@@ -58,7 +58,11 @@ bigLine b = case nextTrain b of
   where
     -- 마지막 받기가 실패했으면 큰 분(minutes)을 흐리게 (지난 값)
     a = if isJust (problem b) then dimA else textA
-    info t rest = updown t <> " · " <> heading t <> "\n" <> rest
+    info t rest = trainTitle t <> "\n" <> rest
+
+-- 큰 분 옆 첫 줄: 방향 · 방면 · 열차 번호 ─ 번호가 없으면 제외
+trainTitle :: Train -> Text
+trainTitle t = T.intercalate " · " ([updown t, heading t] <> ["열차 " <> trainNo t | trainNo t /= ""])
 
 -- 보여 줄 열차가 없을 때 큰 분 옆 설명
 emptySide :: Board -> Text

@@ -8,12 +8,13 @@ import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
 import Data.Text (Text)
+import Data.Text qualified as T
 import Data.Time (LocalTime, defaultTimeLocale, fromGregorian, parseTimeOrError)
 import Fetch (FetchError (..), arrivalUrl, classify)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
 import Quota (Quota (..), dailyLimit, fromFile, isSpent, parseQuota, renderQuota, rollOver, spend)
 import Test.Hspec
-import View (bigRows, emptySide, problemLine, stopsAway)
+import View (bigRows, emptySide, problemLine, stopsAway, trainTitle)
 
 main :: IO ()
 main = hspec $ do
@@ -49,6 +50,9 @@ main = hspec $ do
   describe "parseReply" $ do
     it "정상 응답에서 열차를 읽고 숫자 글자를 Int로 바꾼다" $
       parseReply okReply `shouldBe` Right (Trains [mir 99 120])
+    it "열차 번호(btrainNo)를 글자 그대로 읽는다" $
+      parseReply (T.replace "\"arvlCd\"" "\"btrainNo\":\"0134\",\"arvlCd\"" okReply)
+        `shouldBe` Right (Trains [(mir 99 120) {trainNo = "0134"}])
     it "INFO-200은 열차 0대" $
       parseReply "{\"status\":500,\"code\":\"INFO-200\",\"message\":\"없음\"}"
         `shouldBe` Right (Trains [])
@@ -135,6 +139,9 @@ main = hspec $ do
           board0 = emptyBoard (Route "미르" "1002" "내선") t0
       map emptySide [board0, applySpent t0 1000 board0, applyFetch t0 (Left Timeout) board0, applyFetch t0 (Right (Trains [])) board0]
         `shouldBe` ["", "", "", "열차 없음"]
+    it "열차 번호가 있으면 붙이고 없으면 뺀다" $
+      map trainTitle [(mir 99 60) {trainNo = "A3027"}, mir 99 60]
+        `shouldBe` ["내선 · 성수행 - 미르방면 · 열차 A3027", "내선 · 성수행 - 미르방면"]
   describe "낡은 정보" $ do
     let t0 = clock "2026-12-15 08:00:00"
         board0 = emptyBoard (Route "미르" "1002" "내선") t0
@@ -192,7 +199,7 @@ clock = parseTimeOrError False defaultTimeLocale "%Y-%m-%d %H:%M:%S"
 
 -- 지어낸 열차. 코드와 초만 바꿔 쓴다
 mir :: Int -> Int -> Train
-mir cd sec = Train "1002" "내선" "성수행 - 미르방면" cd sec "미르 진입" "2026-12-15 08:00:00" ""
+mir cd sec = Train "1002" "내선" "성수행 - 미르방면" cd sec "미르 진입" "2026-12-15 08:00:00" "" ""
 
 trains :: [Train]
 trains =
