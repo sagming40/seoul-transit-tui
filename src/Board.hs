@@ -8,6 +8,7 @@ module Board
     applyStart,
     applySpent,
     applyNoKey,
+    applyTick,
     canRefresh,
     nextTrain,
     remainText,
@@ -42,7 +43,8 @@ data Board = Board
     fetching :: Bool, -- 받는 중이면 r을 무시한다
     helpOpen :: Bool, -- ? 겹창
     quitArmed :: Bool, -- q를 한 번 눌렀음
-    calls :: Int -- 금일 호출 횟수 (this App · this Devices)
+    calls :: Int, -- 금일 호출 횟수 (this App · this Devices)
+    frame :: Int -- 화면 타이머가 울린 횟수. 메모가 이만큼 밀린다
   }
   deriving (Eq, Show)
 
@@ -52,7 +54,11 @@ maxLog = 20
 
 -- 켠 직후: 받은 것 없음
 emptyBoard :: Route -> LocalTime -> Board
-emptyBoard r t = Board r t [] Nothing Nothing Nothing [] False False False 0
+emptyBoard r t = Board r t [] Nothing Nothing Nothing [] False False False 0 0
+
+-- 화면 타이머(0.25초): 시각을 바꾸고 한 칸 민다
+applyTick :: LocalTime -> Board -> Board
+applyTick t b = b {now = t, frame = frame b + 1}
 
 -- r을 받아 줄지: 받는 중이 아닌, 마지막 기록에서 5초가 지났을 경우에만
 canRefresh :: Board -> Bool

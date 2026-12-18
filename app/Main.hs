@@ -3,7 +3,7 @@
 module Main (main) where
 
 import Arrival (Reply)
-import Board (Board (..), applyFetch, applyNoKey, applySpent, applyStart, canRefresh, emptyBoard)
+import Board (Board (..), applyFetch, applyNoKey, applySpent, applyStart, applyTick, canRefresh, emptyBoard)
 import Brick (App (..), BrickEvent (..), EventM, customMain, halt, neverShowCursor)
 import Brick.BChan (BChan, newBChan, writeBChan)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
@@ -26,7 +26,7 @@ import View (drawBoard, theme)
 
 -- 일꾼이 화면에 보내는 일
 data Event
-  = Tick LocalTime -- 1초마다 지금 시각
+  = Tick LocalTime -- 0.25초마다 지금 시각 (흐르는 메모가 초당 4칸)
   | Started Int -- 받기 시작, 금일 호출 횟수
   | Spent LocalTime Int -- 한도에 닿아 호출하지 않음, 그 시각과 금일 호출 횟수
   | Got LocalTime (Either FetchError Reply) -- 받기 끝, 그 시각과 결과
@@ -48,7 +48,7 @@ main = do
       mgr <- newClient
       _ <- forkIO (fetchLoop chan poke (fetchArrivals mgr k (station route)))
       pure board0
-  _ <- forkIO (forever (threadDelay 1000000 >> koreaNow >>= writeBChan chan . Tick))
+  _ <- forkIO (forever (threadDelay 250000 >> koreaNow >>= writeBChan chan . Tick))
   void (customMain Nothing (Just chan) (app poke) board)
 
 -- 받기 일꾼: 호출 수를 세고 → 결과 보내고 → 30초 또는 r 신호까지 기다린다
@@ -92,7 +92,7 @@ app poke =
 
 -- 이벤트 → 판 바꾸기. 계산은 Board 함수가 한다
 handle :: MVar () -> BrickEvent () Event -> EventM () Board ()
-handle _ (AppEvent (Tick t)) = modify (\b -> b {now = t})
+handle _ (AppEvent (Tick t)) = modify (applyTick t)
 handle _ (AppEvent (Started n)) = modify (applyStart n)
 handle _ (AppEvent (Spent t n)) = modify (applySpent t n)
 handle _ (AppEvent (Got t r)) = modify (applyFetch t r)

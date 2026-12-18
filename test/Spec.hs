@@ -3,7 +3,7 @@
 module Main (main) where
 
 import Arrival (Remaining (..), Reply (..), Train (..), isStale, parseReply, pickTrains, remaining)
-import Board (Board (..), LogLine (..), applyFetch, applyNoKey, applySpent, applyStart, canRefresh, emptyBoard, maxLog, nextTrain)
+import Board (Board (..), LogLine (..), applyFetch, applyNoKey, applySpent, applyStart, applyTick, canRefresh, emptyBoard, maxLog, nextTrain)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
@@ -14,7 +14,7 @@ import Fetch (FetchError (..), arrivalUrl, classify)
 import Network.HTTP.Client (HttpException (..), HttpExceptionContent (..), defaultRequest)
 import Quota (Quota (..), dailyLimit, fromFile, isSpent, parseQuota, renderQuota, rollOver, spend)
 import Test.Hspec
-import View (bigRows, emptySide, problemLine, stopsAway, trainTitle)
+import View (bigRows, emptySide, marquee, memoShown, problemLine, stopsAway, trainTitle)
 
 main :: IO ()
 main = hspec $ do
@@ -142,6 +142,28 @@ main = hspec $ do
     it "열차 번호가 있으면 붙이고 없으면 뺀다" $
       map trainTitle [(mir 99 60) {trainNo = "A3027"}, mir 99 60]
         `shouldBe` ["내선 · 성수행 - 미르방면 · 열차 A3027", "내선 · 성수행 - 미르방면"]
+  describe "흐르는 메모" $ do
+    it "되풀이해 민 뒤 w칸만" $
+      map (\k -> marquee 3 k "ab") [0, 1, 5] `shouldBe` ["aba", "bab", "bab"]
+    it "넓은 글자가 왼쪽에 반만 걸리면 빈칸" $
+      marquee 4 1 "가b" `shouldBe` " b가"
+    it "넓은 글자가 오른쪽에 반만 들어가면 빈칸" $
+      marquee 3 0 "가" `shouldBe` "가 "
+    it "어느 칸에서 잘라도 너비는 w" $
+      map (\k -> cols (marquee 7 k "가나 다")) [0 .. 9] `shouldSatisfy` all (== 7)
+    it "빈 글자 · 0칸이면 빈 글자" $
+      (marquee 5 3 "", marquee 0 3 "ab") `shouldBe` ("", "")
+    it "평소 짧은 메모는 멈춰 있다" $
+      memoShown False 20 7 "지금 나가면 됨" `shouldBe` "지금 나가면 됨"
+    it "평소라도 칸보다 길면 화살표 뒤로 흐른다" $
+      memoShown False 10 0 "지금 나가면 됨" `shouldBe` "▸ 지금 나 "
+    it "경고는 짧아도 흐른다" $
+      memoShown True 20 0 "연결 끊김" `shouldBe` "▸ 연결 끊김  ·  연결"
+    it "화면 타이머가 울리면 시각을 바꾸고 한 칸 민다" $ do
+      let t0 = clock "2026-12-15 08:00:00"
+          t1 = clock "2026-12-15 08:00:01"
+          b = applyTick t1 (emptyBoard (Route "미르" "1002" "내선") t0)
+      (now b, frame b) `shouldBe` (t1, 1)
   describe "낡은 정보" $ do
     let t0 = clock "2026-12-15 08:00:00"
         board0 = emptyBoard (Route "미르" "1002" "내선") t0
@@ -196,6 +218,10 @@ main = hspec $ do
 -- "2026-12-15 08:00:30" → LocalTime. 틀린 글자면 테스트가 바로 멈춘다
 clock :: String -> LocalTime
 clock = parseTimeOrError False defaultTimeLocale "%Y-%m-%d %H:%M:%S"
+
+-- 화면 칸 수 (한글 2칸, 나머지 1칸) ─ 테스트에서만 쓴다
+cols :: Text -> Int
+cols = sum . map (\c -> if c >= '가' && c <= '힣' then 2 else 1) . T.unpack
 
 -- 지어낸 열차. 코드와 초만 바꿔 쓴다
 mir :: Int -> Int -> Train

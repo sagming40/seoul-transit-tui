@@ -1,10 +1,17 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module View (drawBoard, theme, bigRows, stopsAway, problemLine, emptySide, trainTitle) where
+module View (drawBoard, theme, bigRows, stopsAway, problemLine, emptySide, trainTitle, marquee, memoShown) where
 
 import Arrival (Remaining (..), Train (..))
 import Board (Board (..), LogLine (..), minutesSince, nextTrain, remainText)
-import Brick (AttrMap, AttrName, Padding (..), Widget, attrMap, attrName, fg, fill, hBox, on, overrideAttr, padAll, padLeft, padTop, str, txt, vBox, withAttr)
+import Brick
+  ( AttrMap, AttrName, Context (..),
+    Padding (..), Size (..), Widget (..),
+    attrMap, attrName, fg, fill,
+    getContext, hBox, on, overrideAttr,
+    padAll, padLeft, padTop, render,
+    str, txt, vBox, withAttr
+  )
 import Brick.Widgets.Border (border, borderAttr, hBorder)
 import Brick.Widgets.Center (centerLayer)
 import Data.Char (isDigit)
@@ -81,13 +88,48 @@ big a s unit side =
         padLeft (Pad 4) (padTop (Pad 1) (withAttr dimA (txt side)))
       ]
 
--- 메모 한 줄. 실패 · 실시간 멈춤이면 분홍으로
+-- 메모 한 줄. 실패 · 실시간 멈춤이면 분홍으로 흐른다
 memoLine :: Board -> Widget ()
-memoLine b = padLeft (Pad 2) $ case (problemLine b, frozenAt b) of
-  (Just line, _) -> withAttr pinkA (txt line)
+memoLine b = padLeft (Pad 2) $ Widget Greedy Fixed $ do
+  c <- getContext -- 지금 쓸 수 있는 칸 수
+  let (alert, s) = memoText b
+      shown = memoShown alert (availWidth c - 2) (frame b) s -- 오른쪽 2칸 여백
+  render ((if alert then withAttr pinkA else id) (txt shown))
+
+-- 메모 글자와 경고인지 (경고면 분홍 · 흐름)
+memoText :: Board -> (Bool, Text)
+memoText b = case (problemLine b, frozenAt b) of
+  (Just line, _) -> (True, line)
   (Nothing, Just at) ->
-    withAttr pinkA (txt ("실시간이 " <> T.pack (show (minutesSince (now b) at)) <> "분째 안 바뀜 · 시간표 · 공지 확인"))
-  (Nothing, Nothing) -> txt (memo b)
+    (True, "실시간이 " <> T.pack (show (minutesSince (now b) at)) <> "분째 안 바뀜 · 시간표 · 공지 확인")
+  (Nothing, Nothing) -> (False, memo b)
+
+-- 메모를 w칸에: 경고이거나 칸보다 길면 ▸ 뒤로 흐르고, 아니면 그대로 (DESIGN 5장)
+memoShown :: Bool -> Int -> Int -> Text -> Text
+memoShown alert w step s
+  | alert || V.wctwidth s > w = "▸ " <> marquee (w - 2) step (s <> "  ·  ")
+  | otherwise = s
+
+-- 흐르는 글자: s를 되풀이해 step칸 왼쪽으로 민 뒤 w칸만 잘라 낸다
+marquee :: Int -> Int -> Text -> Text
+marquee w step s
+  | n <= 0 || w <= 0 = ""
+  | otherwise = T.pack (keep w (skip (step `mod` n) (cycle (T.unpack s))))
+  where
+    n = V.safeWctwidth s -- 한 바퀴의 칸 수
+    cw = V.safeWcwidth -- 글자 하나의 칸 수 (한글 2)
+    -- 앞에서 k칸 버린다
+    skip k cs | k <= 0 = cs
+    skip k (c : cs)
+      | cw c > k = replicate (cw c - k) ' ' <> cs -- 반만 걸린 넓은 글자는 빈칸
+      | otherwise = skip (k - cw c) cs
+    skip _ [] = []
+    -- 앞에서 k칸만 담는다
+    keep k _ | k <= 0 = []
+    keep k (c : cs)
+      | cw c > k = replicate k ' ' -- 끝에 반만 들어갈 넓은 글자는 빈칸
+      | otherwise = c : keep (k - cw c) cs
+    keep k [] = replicate k ' '
 
 -- 실패한 이유 + 보이는 값이 언제 것인지 ─ 실패가 아닌 경우에는 Nothing
 problemLine :: Board -> Maybe Text
