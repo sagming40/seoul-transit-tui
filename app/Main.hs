@@ -4,7 +4,7 @@ module Main (main) where
 
 import Arrival (Reply)
 import Board (Board (..), applyFetch, applyNoKey, applySpent, applyStart, canRefresh, emptyBoard)
-import Brick (App (..), BrickEvent (..), EventM, customMainWithDefaultVty, halt, neverShowCursor)
+import Brick (App (..), BrickEvent (..), EventM, customMain, halt, neverShowCursor)
 import Brick.BChan (BChan, newBChan, writeBChan)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Concurrent (forkIO, threadDelay)
@@ -49,7 +49,7 @@ main = do
       _ <- forkIO (fetchLoop chan poke (fetchArrivals mgr k (station route)))
       pure board0
   _ <- forkIO (forever (threadDelay 1000000 >> koreaNow >>= writeBChan chan . Tick))
-  void (customMainWithDefaultVty (Just chan) (app poke) board)
+  void (customMain Nothing (Just chan) (app poke) board)
 
 -- 받기 일꾼: 호출 수를 세고 → 결과 보내고 → 30초 또는 r 신호까지 기다린다
 fetchLoop :: BChan Event -> MVar () -> IO (Either FetchError Reply) -> IO ()
