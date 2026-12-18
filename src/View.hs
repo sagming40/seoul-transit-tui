@@ -4,8 +4,8 @@ module View (drawBoard, theme, bigRows, stopsAway, problemLine, emptySide) where
 
 import Arrival (Remaining (..), Train (..))
 import Board (Board (..), LogLine (..), minutesSince, nextTrain, remainText)
-import Brick (AttrMap, AttrName, Padding (..), Widget, attrMap, attrName, fg, fill, hBox, on, padAll, padLeft, padTop, str, txt, vBox, withAttr)
-import Brick.Widgets.Border (border, hBorder)
+import Brick (AttrMap, AttrName, Padding (..), Widget, attrMap, attrName, fg, fill, hBox, on, overrideAttr, padAll, padLeft, padTop, str, txt, vBox, withAttr)
+import Brick.Widgets.Border (border, borderAttr, hBorder)
 import Brick.Widgets.Center (centerLayer)
 import Data.Char (isDigit)
 import Data.Maybe (isJust)
@@ -27,7 +27,7 @@ mainLayer b =
       bigLine b,
       txt " ",
       memoLine b,
-      withAttr ruleA hBorder,
+      overrideAttr borderAttr ruleA hBorder, -- hBorder는 제 색 이름(borderAttr)만 본다
       logBox b,
       fill ' ', -- 남는 줄을 채워 키 줄을 맨 아래로
       keyLine b

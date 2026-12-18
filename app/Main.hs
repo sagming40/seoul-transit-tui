@@ -3,7 +3,7 @@
 module Main (main) where
 
 import Arrival (Reply)
-import Board (Board (..), applyFetch, applySpent, applyStart, canRefresh, emptyBoard)
+import Board (Board (..), applyFetch, applyNoKey, applySpent, applyStart, canRefresh, emptyBoard)
 import Brick (App (..), BrickEvent (..), EventM, customMainWithDefaultVty, halt, neverShowCursor)
 import Brick.BChan (BChan, newBChan, writeBChan)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
@@ -33,17 +33,23 @@ data Event
 
 main :: IO ()
 main = do
-  env <- parseEnv <$> readUtf8 ".env"
-  key <- maybe (die "SEOUL_SUBWAY_KEY가 비어 있음") pure (lookupKey "SEOUL_SUBWAY_KEY" env)
+  envText <- try @IOException (readUtf8 ".env") -- 파일이 없으면 Left
+  let key = lookupKey "SEOUL_SUBWAY_KEY" (either (const []) parseEnv envText)
   routeText <- readUtf8 "route.local.json"
   route <- either (die . ("route.local.json: " <>)) pure (parseRoute routeText)
   chan <- newBChan 10 -- 일꾼 → 화면 우편함
   poke <- newEmptyMVar -- 화면 → 받기 일꾼, r 신호
-  mgr <- newClient
   t0 <- koreaNow
-  _ <- forkIO (fetchLoop chan poke (fetchArrivals mgr key (station route)))
+  q0 <- loadQuota (localDay t0)
+  let board0 = (emptyBoard route t0) {calls = used q0} -- 켜자마자 금일 횟수
+  board <- case key of
+    Nothing -> pure (applyNoKey board0) -- 받기 일꾼을 띄우지 않는다
+    Just k -> do
+      mgr <- newClient
+      _ <- forkIO (fetchLoop chan poke (fetchArrivals mgr k (station route)))
+      pure board0
   _ <- forkIO (forever (threadDelay 1000000 >> koreaNow >>= writeBChan chan . Tick))
-  void (customMainWithDefaultVty (Just chan) (app poke) (emptyBoard route t0))
+  void (customMainWithDefaultVty (Just chan) (app poke) board)
 
 -- 받기 일꾼: 호출 수를 세고 → 결과 보내고 → 30초 또는 r 신호까지 기다린다
 fetchLoop :: BChan Event -> MVar () -> IO (Either FetchError Reply) -> IO ()

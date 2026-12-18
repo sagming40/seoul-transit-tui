@@ -3,7 +3,7 @@
 module Main (main) where
 
 import Arrival (Remaining (..), Reply (..), Train (..), isStale, parseReply, pickTrains, remaining)
-import Board (Board (..), LogLine (..), applyFetch, applySpent, applyStart, canRefresh, emptyBoard, maxLog, nextTrain)
+import Board (Board (..), LogLine (..), applyFetch, applyNoKey, applySpent, applyStart, canRefresh, emptyBoard, maxLog, nextTrain)
 import Config (Route (..), lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
@@ -121,6 +121,10 @@ main = hspec $ do
     it "한도 · 실패 뒤에도 5초는 쉰다" $
       map (canRefresh . (\f -> f board0)) [applySpent t0 1000, applyFetch t0 (Left Timeout)]
         `shouldBe` [False, False]
+    it "키가 없으면 이유만, 금일 횟수는 그대로, r도 받지 않음" $ do
+      let b = applyNoKey board0 {calls = 4, now = clock "2026-12-15 08:01:00"}
+      (problemLine b, calls b, logLines b, canRefresh b)
+        `shouldBe` (Just "키 없음 · .env 에 SEOUL_SUBWAY_KEY", 4, [], False)
   describe "View" $ do
     it "큰 숫자는 켜진 점만 채우고 글자 사이는 2칸" $
       take 2 (bigRows "12") `shouldBe` ["  ██    ██████", "████        ██"]

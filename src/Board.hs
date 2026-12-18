@@ -7,6 +7,7 @@ module Board
     applyFetch,
     applyStart,
     applySpent,
+    applyNoKey,
     canRefresh,
     nextTrain,
     remainText,
@@ -69,6 +70,10 @@ applySpent t n b =
   b {problem = Just why, logLines = take maxLog (LogLine t why : logLines b), fetching = False, calls = n}
   where
     why = "금일 " <> tshow n <> "/" <> tshow dailyLimit <> " 호출 한도 초과 · 금일 자정 갱신"
+
+-- Key가 없다. 호출을 하지 않으니 기록은 비워둔다 (r도 듣지 않는다)
+applyNoKey :: Board -> Board
+applyNoKey b = b {problem = Just "키 없음 · .env 에 SEOUL_SUBWAY_KEY"}
 
 -- 받기 결과 반영. 실패하면 열차는 그대로 두고 까닭만 남긴다
 applyFetch :: LocalTime -> Either FetchError Reply -> Board -> Board
