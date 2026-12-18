@@ -59,7 +59,7 @@ git pull --ff-only      # 다른 기기에서 push한 것 받기. 실패하면 �
 |---|---|---|---|
 | 집 PC | 개인(Pro) | `D:\_dev\seoul-transit-tui` | M0를 여기서 한다(사용자, 2026-12-12). GHCup은 `C:\ghcup` |
 | 회사 PC | 회사(Ultra) | `C:\_dev\seoul-transit-tui` | GHCup은 `C:\ghcup`, D2Coding도 깔았다(2026-12-14). `.env` 넣었다(2026-12-14). C: 여유 14.4GB(설치 뒤). 목업 서버는 Miniconda Python 경로로 `.claude/launch.json` |
-| 노트북 | 개인(Pro) | ⬜ | C: 여유 약 180GB · RAM 16GB(DEVTOOLS 2026-11-22) |
+| 노트북 | 개인(Pro) | `C:\_dev\seoul-transit-tui` | GHCup은 `C:\ghcup`(2026-12-19, `cabal test` 56건 통과). D2Coding은 이미 있었다. `.env` 넣었다(2026-12-19). `route.local.json`은 아직 없다. C: 여유 약 180GB · RAM 16GB(DEVTOOLS 2026-11-22) |
 
 기기별 도구 현황은 `~/.claude/DEVTOOLS.md`. GHCup을 깔면 그 파일을 고친다.
 
