@@ -1,2 +1,3 @@
 packages: .
 constraints: vty-windows ^>=0.3
+test-show-details: direct
