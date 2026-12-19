@@ -5,17 +5,34 @@ module View (drawBoard, theme, bigRows, stopsAway, problemLine, emptySide, train
 import Arrival (Remaining (..), Train (..))
 import Board (Board (..), LogLine (..), minutesSince, nextTrain, remainText)
 import Brick
-  ( AttrMap, AttrName, Context (..),
-    Padding (..), Size (..), Widget (..),
-    attrMap, attrName, fg, fill,
-    getContext, hBox, on, overrideAttr,
-    padAll, padLeft, padTop, render,
-    str, txt, vBox, withAttr
+  ( AttrMap,
+    AttrName,
+    Context (..),
+    Padding (..),
+    Size (..),
+    Widget (..),
+    attrMap,
+    attrName,
+    fg,
+    getContext,
+    hBox,
+    on,
+    overrideAttr,
+    padAll,
+    padBottom,
+    padLeft,
+    padTop,
+    render,
+    str,
+    txt,
+    vBox,
+    withAttr,
   )
 import Brick.Widgets.Border (border, borderAttr, hBorder)
 import Brick.Widgets.Center (centerLayer)
+import Config (lineName)
 import Data.Char (isDigit)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, maybeToList)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time (LocalTime, defaultTimeLocale, formatTime)
@@ -35,8 +52,7 @@ mainLayer b =
       txt " ",
       memoLine b,
       overrideAttr borderAttr ruleA hBorder, -- hBorder는 제 색 이름(borderAttr)만 본다
-      logBox b,
-      fill ' ', -- 남는 줄을 채워 키 줄을 맨 아래로
+      padBottom Max (logBox b), -- 남는 줄만 받는다 ─ 창이 낮으면 기록 아래부터 잘린다
       keyLine b
     ]
 
@@ -67,9 +83,10 @@ bigLine b = case nextTrain b of
     a = if isJust (problem b) then dimA else textA
     info t rest = trainTitle t <> "\n" <> rest
 
--- 큰 분 옆 첫 줄: 방향 · 방면 · 열차 번호 ─ 번호가 없으면 제외
+-- 큰 분 옆 첫 줄: 노선 · 방향 · 방면 · 열차 번호 ─ 모르는 노선 · 번호 없음은 제외
 trainTitle :: Train -> Text
-trainTitle t = T.intercalate " · " ([updown t, heading t] <> ["열차 " <> trainNo t | trainNo t /= ""])
+trainTitle t =
+  T.intercalate " · " (maybeToList (lineName (trainLine t)) <> [updown t, heading t] <> ["열차 " <> trainNo t | trainNo t /= ""])
 
 -- 보여 줄 열차가 없을 때 큰 분 옆 설명
 emptySide :: Board -> Text

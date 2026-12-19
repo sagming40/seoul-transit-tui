@@ -4,7 +4,7 @@ module Main (main) where
 
 import Arrival (Remaining (..), Reply (..), Train (..), isStale, parseReply, pickTrains, remaining)
 import Board (Board (..), LogLine (..), applyFetch, applyNoKey, applySpent, applyStart, applyTick, canRefresh, emptyBoard, maxLog, nextTrain)
-import Config (Route (..), lookupKey, parseEnv, parseRoute)
+import Config (Route (..), lineName, lookupKey, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
 import Data.Text (Text)
@@ -37,6 +37,8 @@ main = hspec $ do
     it "노선 이름을 API 번호로 바꾼다" $
       parseRoute "{\"station\":\"미르\",\"line\":\"2호선\",\"direction\":\"내선\"}"
         `shouldBe` Right (Route "미르" "1002" "내선")
+    it "API 번호를 노선 이름으로 되돌린다, 모르면 Nothing" $
+      map lineName ["1002", "1063", "9999"] `shouldBe` [Just "2호선", Just "경의중앙선", Nothing]
     it "모르는 노선은 Left" $
       parseRoute "{\"station\":\"미르\",\"line\":\"99호선\",\"direction\":\"상행\"}"
         `shouldSatisfy` isLeft
@@ -141,7 +143,7 @@ main = hspec $ do
         `shouldBe` ["", "", "", "열차 없음"]
     it "열차 번호가 있으면 붙이고 없으면 뺀다" $
       map trainTitle [(mir 99 60) {trainNo = "A3027"}, mir 99 60]
-        `shouldBe` ["내선 · 성수행 - 미르방면 · 열차 A3027", "내선 · 성수행 - 미르방면"]
+        `shouldBe` ["2호선 · 내선 · 성수행 - 미르방면 · 열차 A3027", "2호선 · 내선 · 성수행 - 미르방면"]
   describe "흐르는 메모" $ do
     it "되풀이해 민 뒤 w칸만" $
       map (\k -> marquee 3 k "ab") [0, 1, 5] `shouldBe` ["aba", "bab", "bab"]

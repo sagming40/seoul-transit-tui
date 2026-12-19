@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Config (parseEnv, lookupKey, Route (..), parseRoute) where
+module Config (parseEnv, lookupKey, Route (..), parseRoute, lineName) where
 
 import Control.Monad (unless, when)
 import Data.Aeson (FromJSON (..), eitherDecodeStrictText, withObject, (.:))
@@ -73,6 +73,10 @@ lineIds =
     ("신분당선", "1077"),
     ("신림선", "1094")
   ]
+
+-- subwayId → 노선 이름 (표에 없으면 Nothing)
+lineName :: Text -> Maybe Text
+lineName i = lookup i [(v, k) | (k, v) <- lineIds]
 
 -- 실패하면 Left 이유, 되면 Right 값
 parseRoute :: Text -> Either String Route
