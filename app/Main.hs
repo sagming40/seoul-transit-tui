@@ -6,7 +6,7 @@ import Arrival (Reply)
 import Board (Board (..), applyFetch, applyNoKey, applySpent, applyStart, applyTick, canRefresh, emptyBoard)
 import Brick (App (..), BrickEvent (..), EventM, customMain, halt, neverShowCursor)
 import Brick.BChan (BChan, newBChan, writeBChan)
-import Config (Route (..), lookupKey, parseEnv, parseRoute)
+import Config (Commute (..), Route (..), Subway (..), lookupKey, parseCommute, parseEnv)
 import Control.Concurrent (forkIO, threadDelay)
 import Control.Concurrent.MVar (MVar, newEmptyMVar, takeMVar, tryPutMVar)
 import Control.Exception (IOException, try)
@@ -36,7 +36,10 @@ main = do
   envText <- try @IOException (readUtf8 ".env") -- 파일이 없으면 Left
   let key = lookupKey "SEOUL_SUBWAY_KEY" (either (const []) parseEnv envText)
   routeText <- readUtf8 "route.local.json"
-  route <- either (die . ("route.local.json: " <>)) pure (parseRoute routeText)
+  commute <- either (die . ("route.local.json: " <>)) pure (parseCommute routeText)
+  route <- case subways commute of
+    s : _ -> pure (subRoute s)
+    [] -> die "route.local.json: subways 가 비어 있음"
   chan <- newBChan 10 -- 일꾼 → 화면 우편함
   poke <- newEmptyMVar -- 화면 → 받기 일꾼, r 신호
   t0 <- koreaNow

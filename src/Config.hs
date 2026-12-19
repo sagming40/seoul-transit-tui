@@ -1,9 +1,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Config (parseEnv, lookupKey, Route (..), parseRoute, lineName) where
+module Config
+  ( parseEnv,
+    lookupKey,
+    Route (..),
+    parseRoute,
+    lineName,
+    Commute (..),
+    Subway (..),
+    Bus (..),
+    parseCommute,
+  )
+where
 
 import Control.Monad (unless, when)
-import Data.Aeson (FromJSON (..), eitherDecodeStrictText, withObject, (.:))
+import Data.Aeson (FromJSON (..), Value (Object), eitherDecodeStrictText, withObject, (.!=), (.:), (.:?))
+import Data.Aeson.KeyMap qualified as KM
+import Data.Char (isDigit)
 import Data.Maybe
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -81,3 +94,67 @@ lineName i = lookup i [(v, k) | (k, v) <- lineIds]
 -- 실패하면 Left 이유, 되면 Right 값
 parseRoute :: Text -> Either String Route
 parseRoute = eitherDecodeStrictText
+
+-- 출퇴근 길 전체
+data Commute = Commute
+  { subways :: [Subway],
+    buses :: [Bus]
+  }
+  deriving (Eq, Show)
+
+-- 지하철 항목 하나: 역 · 노선 · 방향 + 띠에 그릴 역 + 걷는 분
+data Subway = Subway
+  { subRoute :: Route,
+    band :: [Text],
+    subWalk :: Int
+  }
+  deriving (Eq, Show)
+
+-- 버스 항목 하나: 화면 이름 + 도착 API 인자 셋 + 걷는 분
+data Bus = Bus
+  { busName :: Text,
+    stId :: Text,
+    busRouteId :: Text,
+    stopOrd :: Int,
+    busWalk :: Int
+  }
+  deriving (Eq, Show)
+
+instance FromJSON Subway where
+  parseJSON = withObject "subway" $ \o -> do
+    r <- parseJSON (Object o) -- 같은 칸을 Route로도 읽는다
+    bd <- map T.strip <$> (o .:? "band" .!= []) -- 없으면 빈 띠
+    w <- o .:? "walkMin" .!= 0
+    unless (null bd || station r `elem` bd) (fail "band에 station이 없음")
+    when (w < 0) (fail "walkMin은 0 이상")
+    pure (Subway r bd w)
+
+instance FromJSON Bus where
+  parseJSON = withObject "bus" $ \o -> do
+    nm <- o .: "name"
+    st <- o .: "stId"
+    rt <- o .: "busRouteId"
+    od <- o .: "ord"
+    w <- o .:? "walkMin" .!= 0
+    unless (isDigits st && isDigits rt) (fail "stId · busRouteId는 숫자 글자")
+    when (od < 1) (fail "ord는 1 이상")
+    when (w < 0) (fail "walkMin은 0 이상")
+    pure (Bus nm st rt od w)
+
+-- 비어 있지 않고 전부 숫자
+isDigits :: Text -> Bool
+isDigits t = not (T.null t) && T.all isDigit t
+
+instance FromJSON Commute where
+  parseJSON = withObject "commute" $ \o -> do
+    -- 옛 모양은(M2)은 맨 위에 station이 있다. 그냥 두면 빈 길로 읽힌다
+    when (KM.member "station" o) (fail "옛 모양 · station · line · direction을 subways 안으로 옮길 것")
+    Commute <$> (o .:? "subways" .!= []) <*> (o .:? "buses" .!= [])
+
+-- BOM을 떼고, 비었으면 빈 길
+parseCommute :: Text -> Either String Commute
+parseCommute raw
+  | T.null (T.strip t) = Right (Commute [] [])
+  | otherwise = eitherDecodeStrictText t
+  where
+    t = T.dropWhile (== '\xFEFF') raw

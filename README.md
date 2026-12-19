@@ -21,9 +21,20 @@ cabal run
 ```
 내 노선 · 방향의 다음 열차를 크게 띄우고 30초마다 다시 받는다(1시간 켜 두면 실시간 키 120회). `r` 지금 받기 · `?` 도움말 · `q` 두 번 끝내기. 저장소 루트에 `.env`와 `route.local.json`이 있어야 한다. `route.local.json`은 개인 경로라 커밋하지 않는다.
 ```json
-{"station":"역 이름","line":"2호선","direction":"내선"}
+{
+  "subways": [
+    { "station": "역 이름", "line": "2호선", "direction": "내선",
+      "band": ["앞 역", "역 이름", "뒤 역"], "walkMin": 6 }
+  ],
+  "buses": [
+    { "name": "740", "stId": "정류장 ID", "busRouteId": "노선 ID", "ord": 12, "walkMin": 3 }
+  ]
+}
 ```
-`line`은 `src/Config.hs`의 노선 표에 있는 이름, `direction`은 상행 · 하행 · 내선 · 외선 중 하나다. 역 이름은 끝에 "역"을 붙이지 않고 API의 역 이름과 똑같이 쓴다(예: `"미르"`). 역 이름이 틀려도 API는 "열차 0대"와 같은 코드를 돌려줘서 "열차 없음"으로 나온다.
+- 지하철: `line`은 `src/Config.hs`의 노선 표에 있는 이름, `direction`은 상행 · 하행 · 내선 · 외선 중 하나다. 역 이름은 끝에 "역"을 붙이지 않고 API의 역 이름과 똑같이 쓴다(예: `"미르"`). 역 이름이 틀려도 API는 "열차 0대"와 같은 코드를 돌려줘서 "열차 없음"으로 나온다.
+- `band`는 띠에 그릴 내 길의 역이고 `station`이 들어 있어야 한다. `walkMin`은 역 · 정류장까지 걷는 분이다. 둘 다 없어도 된다(빈 띠 · 0분).
+- 버스: `stId` · `busRouteId` · `ord`는 버스 도착 API 인자다(숫자, seoul-transit 원본 `busRteInfo`에서 찾는다). 아직 화면에 쓰지 않는다(PLAN M3).
+- 지금은 첫 지하철 하나만 띄운다. 맨 위에 `station`이 있는 옛 모양(M2)은 읽지 않는다.
 
 테스트:
 ```powershell

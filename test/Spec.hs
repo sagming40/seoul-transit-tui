@@ -4,7 +4,7 @@ module Main (main) where
 
 import Arrival (Remaining (..), Reply (..), Train (..), isStale, parseReply, pickTrains, remaining)
 import Board (Board (..), LogLine (..), applyFetch, applyNoKey, applySpent, applyStart, applyTick, canRefresh, emptyBoard, maxLog, nextTrain)
-import Config (Route (..), lineName, lookupKey, parseEnv, parseRoute)
+import Config (Bus (..), Commute (..), Route (..), Subway (..), lineName, lookupKey, parseCommute, parseEnv, parseRoute)
 import Control.Exception (toException)
 import Data.Either (isLeft)
 import Data.Text (Text)
@@ -49,6 +49,28 @@ main = hspec $ do
       parseRoute "{\"station\":\"미르\"}" `shouldSatisfy` isLeft
     it "JSON이 아니면 Left" $
       parseRoute "역: 미르" `shouldSatisfy` isLeft
+  describe "parseCommute" $ do
+    let mirRoute = Route "미르" "1002" "내선"
+    it "지하철 · 버스 항목을 읽는다" $
+      parseCommute (commuteJson [subJson ",\"band\":[\"가람\",\"미르\"],\"walkMin\":6"] [busJson ",\"ord\":12,\"walkMin\":3"])
+        `shouldBe` Right (Commute [Subway mirRoute ["가람", "미르"] 6] [Bus "740" "100000001" "100100001" 12 3])
+    it "band · walkMin이 없으면 빈 띠 · 0분" $
+      parseCommute (commuteJson [subJson ""] []) `shouldBe` Right (Commute [Subway mirRoute [] 0] [])
+    it "빈 글자 · 공백 · BOM만 · {} 는 빈 길" $
+      map parseCommute ["", "  \r\n", "\xFEFF", "{}"] `shouldBe` replicate 4 (Right (Commute [] []))
+    it "BOM이 붙은 파일도 읽는다" $
+      parseCommute ("\xFEFF" <> commuteJson [subJson ""] []) `shouldBe` Right (Commute [Subway mirRoute [] 0] [])
+    it "옛 모양(M2)은 Left" $
+      parseCommute (subJson "") `shouldSatisfy` isLeft
+    it "band에 내 역이 없으면 Left" $
+      parseCommute (commuteJson [subJson ",\"band\":[\"가람\",\"누리\"]"] []) `shouldSatisfy` isLeft
+    it "walkMin이 음수면 Left" $
+      parseCommute (commuteJson [subJson ",\"walkMin\":-1"] []) `shouldSatisfy` isLeft
+    it "버스 ord가 0이면 Left" $
+      parseCommute (commuteJson [] [busJson ",\"ord\":0"]) `shouldSatisfy` isLeft
+    it "버스 ID에 숫자 아닌 글자가 있으면 Left" $
+      parseCommute (commuteJson [] ["{\"name\":\"740\",\"stId\":\"미르역\",\"busRouteId\":\"100100001\",\"ord\":1}"])
+        `shouldSatisfy` isLeft
   describe "parseReply" $ do
     it "정상 응답에서 열차를 읽고 숫자 글자를 Int로 바꾼다" $
       parseReply okReply `shouldBe` Right (Trains [mir 99 120])
@@ -244,3 +266,15 @@ okReply =
   \\"realtimeArrivalList\":[{\"subwayId\":\"1002\",\"updnLine\":\"내선\",\
   \\"trainLineNm\":\"성수행 - 미르방면\",\"statnNm\":\"미르\",\"arvlCd\":\"99\",\
   \\"barvlDt\":\"120\",\"arvlMsg2\":\"미르 진입\",\"recptnDt\":\"2026-12-15 08:00:00\"}]}"
+
+-- 지하철 항목 하나, more에 칸을 더 붙인다
+subJson :: Text -> Text
+subJson more = "{\"station\":\"미르\",\"line\":\"2호선\",\"direction\":\"내선\"" <> more <> "}"
+
+-- 버스 항목 하나 (ord는 more로)
+busJson :: Text -> Text
+busJson more = "{\"name\":\"740\",\"stId\":\"100000001\",\"busRouteId\":\"100100001\"" <> more <> "}"
+
+-- 경로 파일 전체
+commuteJson :: [Text] -> [Text] -> Text
+commuteJson ss bs = "{\"subways\":[" <> T.intercalate "," ss <> "],\"buses\":[" <> T.intercalate "," bs <> "]}"
